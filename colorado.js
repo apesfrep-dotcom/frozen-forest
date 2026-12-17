@@ -22,7 +22,7 @@ window.coloradoExpedition = G => {
     road: ['Big leaves and tall trees need warm, rainy weather', ['Leaves are lighter than bones', 'True, but it does not explain what this place was like.'], ['The road crew found them', 'That is how we got them. What did these plants need to grow?']],
     river: ['An animal with flat teeth needs lots of grass to eat', ['Mammoths were bigger than horses', 'True, but size does not tell us about the habitat.'], ['The flood washed the bones out', 'That is how we found them. What did this animal need to live?']]
   };
-  const CASE = { LAYERS: SITES, NOTES, WHY, layerOf: siteOf, thing: 'place', light: true, ready: 8, start: 'You know how this works now. Choose <b>two</b> notes that help prove your claim.' };
+  const CASE = { LAYERS: SITES, NOTES, WHY, layerOf: siteOf, thing: 'place', light: true, start: 'You know how this works now. Choose <b>two</b> notes that help prove your claim.' };
 
   /* ---------- the map: drawn from real latitudes and longitudes ---------- */
   const px = lon => (lon + 106.1) / 2.8 * 1600, py = lat => (40.85 - lat) / 1.38 * 900;
