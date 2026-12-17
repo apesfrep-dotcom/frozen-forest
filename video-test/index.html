@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chromebook Video Test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1ee;color:#1f2b2e;font:18px/1.45 "Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:28px;margin:0 0 4px}
+p{margin:0 0 14px}
+video,#backup{display:block;width:100%;aspect-ratio:16/9;background:#1f2b2e;border-radius:8px}
+#backup{object-fit:cover}
+[hidden]{display:none!important}
+button{font:600 18px/1 inherit;font-family:inherit;min-height:48px;padding:0 22px;border-radius:8px;border:2px solid #1d5c63;background:#fff;color:#1d5c63;cursor:pointer}
+button.main{background:#1d5c63;color:#fff}
+button[aria-pressed=true]{background:#1d5c63;color:#fff}
+button:focus-visible{outline:3px solid #d98b1f;outline-offset:2px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden}
+td{padding:11px 14px;border-top:1px solid #dbe1dc}
+tr:first-child td{border-top:0}
+td:last-child{font-weight:700;text-align:right}
+.ok{color:#1c6b35}.bad{color:#a52a1e}.wait{color:#5d686a;font-weight:400}
+#verdict{margin:16px 0 0;padding:14px 16px;border-radius:8px;background:#fff;font-size:20px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Chromebook Video Test</h1>
+<p>Press Start and let the 10-second clip finish. You should hear a beep each second.</p>
+<video id="v" playsinline preload="none" poster="backup.jpg"></video>
+<img id="backup" src="backup.jpg" alt="Backup picture: a trail of footprints in sand" hidden>
+<div class="row"><button class="main" id="go">Start the test</button>
+<span id="snd" hidden>Did you hear beeps? <button id="yes" aria-pressed="false">Yes</button> <button id="no" aria-pressed="false">No</button></span></div>
+<table>
+<tr><td>Video file gets through the filter</td><td id="r1" class="wait">Not tested</td></tr>
+<tr><td>Time before it starts playing</td><td id="r2" class="wait">Not tested</td></tr>
+<tr><td>Plays all the way through</td><td id="r3" class="wait">Not tested</td></tr>
+<tr><td>Can jump to a spot and pause</td><td id="r4" class="wait">Not tested</td></tr>
+<tr><td>Sound works</td><td id="r5" class="wait">Not tested</td></tr>
+<tr><td>Backup picture loads</td><td id="r6" class="wait">Checking</td></tr>
+<tr><td>Progress saves on this Chromebook</td><td id="r7" class="wait">Checking</td></tr>
+</table>
+<p id="verdict" role="status">Waiting to start.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i),v=$('v');
+const set=(i,t,c)=>{$(i).textContent=t;$(i).className=c};
+let t0=0,started=false,done=false,failed=false,timer;
+
+const pic=new Image();
+pic.onload=()=>set('r6','Yes','ok');
+pic.onerror=()=>set('r6','Blocked','bad');
+pic.src='backup.jpg';
+
+try{
+  const k='ff-video-test',was=localStorage.getItem(k);
+  localStorage.setItem(k,String(Date.now()));
+  if(was)set('r7','Yes, remembered your last visit','ok');
+  else set('r7','Sign out, sign in, and reopen to check','wait');
+}catch(e){set('r7','Blocked','bad')}
+
+function fail(why){
+  if(done||failed)return;
+  failed=true;clearTimeout(timer);v.pause();
+  set('r1',started?'Yes':why,started?'ok':'bad');
+  if(!started)set('r2','Never started','bad');
+  set('r3','No','bad');
+  set('r4','Not tested','wait');set('r5','Not tested','wait');
+  v.hidden=true;$('backup').hidden=false;
+  $('go').disabled=false;$('go').textContent='Try again';
+  $('verdict').textContent='The video did not work here, so the game would show pictures instead. Take a photo of this screen.';
+}
+$('go').onclick=()=>{
+  started=done=failed=false;
+  v.hidden=false;$('backup').hidden=true;$('snd').hidden=true;
+  $('yes').setAttribute('aria-pressed','false');$('no').setAttribute('aria-pressed','false');
+  for(const r of['r1','r2','r3','r4','r5'])set(r,'Testing','wait');
+  $('go').disabled=true;$('verdict').textContent='Testing. Let the clip finish.';
+  t0=performance.now();
+  v.src='test-clip.mp4?t='+Date.now();
+  v.load();
+  const p=v.play();
+  if(p)p.catch(e=>{if(e.name!=='AbortError')fail('Could not play')});
+  timer=setTimeout(()=>fail('No answer after 45 seconds'),45000);
+};
+v.onerror=()=>fail('Blocked or missing');
+v.onplaying=()=>{
+  if(started||done)return;
+  started=true;clearTimeout(timer);
+  set('r1','Yes','ok');
+  set('r2',((performance.now()-t0)/1000).toFixed(1)+' seconds','ok');
+  timer=setTimeout(()=>fail(''),60000);
+};
+v.onended=()=>{
+  if(done)return;
+  done=true;clearTimeout(timer);set('r3','Yes','ok');
+  let sought=false;
+  v.onseeked=()=>{
+    sought=true;v.onseeked=null;
+    const good=Math.abs(v.currentTime-5)<.3&&v.paused;
+    set('r4',good?'Yes':'No',good?'ok':'bad');finish();
+  };
+  setTimeout(()=>{if(!sought){v.onseeked=null;set('r4','No','bad');finish()}},8000);
+  v.pause();v.currentTime=5;
+};
+function finish(){
+  $('snd').hidden=false;$('go').disabled=false;$('go').textContent='Run it again';
+  $('verdict').textContent='Almost done. Did you hear beeps?';
+}
+function heard(y){
+  $('yes').setAttribute('aria-pressed',y);$('no').setAttribute('aria-pressed',!y);
+  set('r5',y?'Yes':'No',y?'ok':'bad');
+  const seek=$('r4').className==='ok';
+  $('verdict').textContent=(y&&seek?'Video works on this Chromebook.':'Video plays, but something above needs a fix.')+' Take a photo of this screen.';
+}
+$('yes').onclick=()=>heard(true);$('no').onclick=()=>heard(false);
+</script>
+</body>
+</html>
