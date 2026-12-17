@@ -368,7 +368,7 @@ function steer({ src, small, total, word = 'Found', snow, paint, tap, hint, star
     const dt = Math.min(.05, Math.max(0, (now - lastT) / 1000)); lastT = now; clock += dt;
     if (!api.busy) { (hold ? [hold] : [...keys].map(k => dirs[k])).forEach(d => { tx += d[0] * dt * 1150 / tz; ty += d[1] * dt * 1150 / tz; }); clamp(); if (now - quiet > 45000) { hint(); quiet = now; } }
     const k = 1 - Math.exp(-dt * (pts.size ? 22 : 7)); x += (tx - x) * k; y += (ty - y) * k; z += (tz - z) * k;
-    const q = c.getBoundingClientRect(), W = Math.min(2200, Math.round(q.width * Math.min(2, devicePixelRatio || 1))), H = Math.round(W * 9 / 16); if (W && c.width !== W) { c.width = W; c.height = H; }
+    const q = c.getBoundingClientRect(), W = Math.min(2880, Math.round(q.width * Math.min(2, devicePixelRatio || 1))), H = Math.round(W * 9 / 16); if (W && c.width !== W) { c.width = W; c.height = H; }
     const vw = FW / z, vh = FH / z, sx = Math.min(FW - vw, Math.max(0, x - vw / 2)), sy = Math.min(FH - vh, Math.max(0, y - vh / 2));
     ctx.imageSmoothingQuality = 'high'; if (pic.naturalWidth) { const s = pic.naturalWidth / FW, t = pic.naturalHeight / FH; ctx.drawImage(pic, sx * s, sy * t, vw * s, vh * t, 0, 0, W, H); }
     if (paint) { ctx.save(); ctx.scale(W / vw, W / vw); ctx.translate(-sx, -sy); paint(ctx, clock); ctx.restore(); }
@@ -380,12 +380,12 @@ function steer({ src, small, total, word = 'Found', snow, paint, tap, hint, star
 }
 
 // Prospecting in the Arctic. x and y mark the middle of each fossil, r is how close a tap must be.
-const FIELD = [{ id: 'jaw', x: 1105, y: 1065, r: 130 }, { id: 'stump', x: 1790, y: 960, r: 150 }, { id: 'leaf', x: 2130, y: 1110, r: 115 }, { id: 'shell', x: 800, y: 1165, r: 115 }];
-const FIELD_HINT = { jaw: 'Try near the river bank. Look for a row of little points.', stump: 'Look for something tall that does not match the round rocks.', leaf: 'Check the flat grey rocks. One has a pattern on it.', shell: 'Look low on the ground for a shape made of many flat plates.' };
+const FIELD = [{ id: 'jaw', x: 1105, y: 1055, r: 130 }, { id: 'stump', x: 1760, y: 910, r: 150 }, { id: 'leaf', x: 1905, y: 1195, r: 115 }, { id: 'shell', x: 300, y: 1095, r: 115 }];
+const FIELD_HINT = { jaw: 'Try near the river bank. Look for a row of little points.', stump: 'Look for something tall that does not match the round rocks.', leaf: 'Check the flat grey rocks. One has a pattern on it.', shell: 'Look across the river, on the pebbles. Find a shape made of many flat plates.' };
 function fieldCamera() {
   return new Promise(done => {
     const got = new Set();
-    steer({ src: 'field', small: 'polar', total: FIELD.length, snow: true, start: [FW / 2, FH * .56, 1.7], hint: () => { const f = FIELD.find(f => !got.has(f.id)); if (f) say(FIELD_HINT[f.id]); },
+    steer({ src: 'field', small: 'field_s', total: FIELD.length, snow: true, start: [FW * .47, FH * .62, 1.7], hint: () => { const f = FIELD.find(f => !got.has(f.id)); if (f) say(FIELD_HINT[f.id]); },
       tap(wx, wy, api) {
         const hit = FIELD.find(f => Math.hypot(wx - f.x, wy - f.y) < f.r); if (!hit) return false;
         if (got.has(hit.id)) { toast('You already found that one'); return true; }
