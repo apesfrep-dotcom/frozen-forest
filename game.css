@@ -320,3 +320,4 @@ p{margin:0}
 @media (prefers-reduced-motion:reduce){.pin i,.cb.now::before{animation:none!important}}
 .usa{background:#cfc7a4}.digcard{position:absolute;transform:translate(-50%,-50%);width:11.5em;background:var(--ink);color:#fff;border:.18em solid #fff;border-radius:.5em;padding:0 0 .45em;overflow:hidden;line-height:1.15;box-shadow:0 .3em .8em #0007}.digcard img{width:100%;height:4.4em;object-fit:cover;display:block;margin-bottom:.35em}.digcard b{display:block;font-family:Slab;font-size:1.25em}.digcard span{font-size:.88em}.digcard:not(:disabled):hover{border-color:var(--sun)}.digcard.shut img,.digcard.done img{filter:grayscale(1) brightness(.75)}.digcard.done{background:var(--moss)}.stopbtn{position:absolute;right:1em;top:13%}
 .wide .two{grid-template-columns:1.45fr 1fr}
+.sheet>div.wide{padding:.8em 1.6em}.wide .two{font-size:.86em}.wide .two li{margin-bottom:.08em}
