@@ -156,7 +156,9 @@ const REAL = {
     'Scientists really did find alligator and turtle fossils on Ellesmere Island in the Arctic.',
     'Stone tree stumps still stand there, right where the trees grew about 50 million years ago.',
     'An ocean really covered Kansas long ago. Much later, mammoths and horses lived there.',
-    'Arizona has a real place full of stone logs. It is called Petrified Forest National Park.'
+    'Arizona has a real place full of stone logs. It is called Petrified Forest National Park.',
+    'Scientists really follow broken bits uphill, map each fossil, and wrap big ones in plaster.',
+    'They need permission to dig. If you find a fossil in a park, leave it there and tell a ranger.'
   ],
   made: [
     'Base Camp and your team are part of our story.',

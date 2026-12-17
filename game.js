@@ -167,41 +167,124 @@ function showFind(id, label = 'Add to journal', word) {
 }
 function peek(id) { const f = FOSSILS[id]; return showFind(id, 'Got it'); }
 
-/* ---------- digging ---------- */
-// spots: [{id,x,y,w}] in % of the stage. The rock on top is a copy of the background that rubs away.
+/* ---------- digging with real tools ---------- */
+const TOOL = {
+  chisel: ['Chisel', '<svg viewBox="0 0 48 48"><path d="M9 6l8 3 10 14-6 5L8 17z" fill="#b9782f" stroke="#5c3713" stroke-width="1.6"/><path d="M22 28l6-5 5 4-5 6z" fill="#8b949a" stroke="#39434a" stroke-width="1.4"/><path d="M28 33l5-6 9 12-2 3z" fill="#d6dde1" stroke="#39434a" stroke-width="1.4"/></svg>'],
+  brush: ['Brush', '<svg viewBox="0 0 48 48"><path d="M7 8c3-4 7-3 9 0l11 14-6 5L8 16c-2-3-3-5-1-8z" fill="#b9782f" stroke="#5c3713" stroke-width="1.6"/><path d="M20 28l8-7 5 5-8 7z" fill="#8b949a" stroke="#39434a" stroke-width="1.4"/><path d="M25 33l8-7c5 3 8 8 9 15-7 0-13-3-17-8z" fill="#e9d3a2" stroke="#7d6331" stroke-width="1.4"/><path d="M30 33l7 6M33 30l6 8M28 35l6 5" stroke="#7d6331" stroke-width="1"/></svg>']
+};
+// spots: [{id,x,y,w}] in % of the stage. Hard rock first needs the chisel. The dust under it needs the brush.
 function dig(bgFile, spots, tags = []) {
   return new Promise(async done => {
     const img = new Image(); img.src = `art/${bgFile}.webp`; try { await img.decode(); } catch (e) {}
     await wait(REDUCED ? 100 : 1150);
-    let left = spots.length;
+    let left = spots.length, tool = 'chisel', told = -9999, cued = false;
     tags.forEach(t => { const d = el('div', 'tag', t.text); d.style.left = t.x + '%'; d.style.top = t.y + '%'; work.append(d); });
+    const tray = el('div', 'tray'), btn = {};
+    const pick = t => { tool = t; Object.keys(btn).forEach(k => btn[k].setAttribute('aria-pressed', k === t)); work.dataset.tool = t; };
+    Object.keys(TOOL).forEach(k => { const b = btn[k] = el('button', 'toolb', TOOL[k][1] + `<span>${TOOL[k][0]}</span>`); b.onclick = () => { sfx.tap(); pick(k); }; tray.append(b); });
+    work.append(tray); pick('chisel');
+    const warn = text => { if (performance.now() - told < 2600) return; told = performance.now(); sfx.hmm(); say(text); };
     spots.forEach((s, n) => {
-      const h = s.w * 16 / 9, b = el('button', 'spot'); b.style.cssText = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${h}%`; b.setAttribute('aria-label', `Dig spot ${n + 1}`);
+      const h = s.w * 16 / 9, b = el('button', 'spot rock'); b.style.cssText = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${h}%`; b.setAttribute('aria-label', `Dig spot ${n + 1}, hard rock`);
       const pic = new Image(); pic.src = fossilSrc(s.id); pic.alt = ''; pic.style.visibility = 'hidden';
-      const c = el('canvas'); c.width = c.height = 240; const g = c.getContext('2d');
-      const iw = img.naturalWidth || 1440, ih = img.naturalHeight || 810;
-      g.save(); g.beginPath(); g.arc(120, 120, 117, 0, 7); g.clip();
-      g.drawImage(img, s.x / 100 * iw, s.y / 100 * ih, s.w / 100 * iw, h / 100 * ih, 0, 0, 240, 240);
-      g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, 0, 240, 240); g.restore(); g.globalCompositeOperation = 'destination-out';
-      b.append(pic, c); work.append(b);
-      let open = false, down = false, lx = 0, ly = 0, hits = new Set();
-      const brush = (x, y, r = 34) => {
-        if (pic.style.visibility) pic.style.visibility = '';
-        const q = g.createRadialGradient(x, y, r * .4, x, y, r); q.addColorStop(0, '#000'); q.addColorStop(1, '#0000'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (Math.hypot(i * 30 + 15 - x, j * 30 + 15 - y) < r * .95) hits.add(i * 8 + j);
-        if (Math.random() < .5) scrape();
-        if (!open && hits.size > 34) { open = true; down = false; b.classList.add('open'); b.setAttribute('aria-label', FOSSILS[s.id].name); setTimeout(found, 450); }
+      const N = 300, c = el('canvas'); c.width = c.height = N; const g = c.getContext('2d'), iw = img.naturalWidth || 1440, ih = img.naturalHeight || 810;
+      const patch = el('canvas'); patch.width = patch.height = N; const pg = patch.getContext('2d');
+      pg.beginPath(); for (let a = 0; a < 18; a++) { const t = a / 18 * 6.283, r = N * (.455 + .035 * Math.sin(a * 2.7 + n * 2)); pg.lineTo(N / 2 + Math.cos(t) * r, N / 2 + Math.sin(t) * r); } pg.closePath(); pg.clip();
+      pg.drawImage(img, s.x / 100 * iw, s.y / 100 * ih, s.w / 100 * iw, h / 100 * ih, 0, 0, N, N);
+      const hard = () => { g.drawImage(patch, 0, 0); g.save(); g.globalCompositeOperation = 'source-atop'; const q = g.createRadialGradient(N * .4, N * .34, N * .05, N / 2, N / 2, N * .5); q.addColorStop(0, '#ffffff3a'); q.addColorStop(.55, '#00000010'); q.addColorStop(1, '#0000008a'); g.fillStyle = q; g.fillRect(0, 0, N, N); g.restore(); };
+      hard(); b.append(pic, c); work.append(b);
+      let stage = 'rock', hp = 3, down = false, lx = 0, ly = 0, hits = new Set(), logged = false;
+      const at = e => { const q = c.getBoundingClientRect(); return [(e.clientX - q.left) / q.width * N, (e.clientY - q.top) / q.height * N]; };
+      const strike = (x, y) => {
+        scrape(.3, .09, 2600); tone(1300 + Math.random() * 300, 0, .12, .05, 'triangle'); hp--;
+        g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#f6ead0cc'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); for (let k = 0; k < 5; k++) { let a = Math.random() * 6.283, px = x, py = y; g.beginPath(); g.moveTo(px, py); for (let m = 0; m < 6; m++) { a += (Math.random() - .5) * .9; px += Math.cos(a) * N * .11; py += Math.sin(a) * N * .11; g.lineTo(px, py); } g.lineJoin = 'round'; g.save(); g.translate(2.5, 2.5); g.strokeStyle = '#fff2d8c8'; g.lineWidth = 5.5 - k * .6; g.stroke(); g.restore(); g.strokeStyle = '#050403'; g.lineWidth = 5 - k * .6; g.stroke(); } g.restore();
+        if (!REDUCED) b.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(2px,-2px)' }, { transform: 'translate(-2px,1px)' }, { transform: 'none' }], 130);
+        if (hp > 0) return;
+        stage = 'dust'; down = false; sfx.tap(); b.classList.remove('rock'); b.classList.add('dust'); b.setAttribute('aria-label', `Dig spot ${n + 1}, dust`);
+        if (!REDUCED) for (let k = 0; k < 7; k++) { const p = el('canvas', 'chunk'); p.width = p.height = N; const pc = p.getContext('2d'), a0 = k / 7 * 6.283, a1 = (k + 1) / 7 * 6.283; pc.beginPath(); pc.moveTo(N / 2, N / 2); pc.lineTo(N / 2 + Math.cos(a0) * N, N / 2 + Math.sin(a0) * N); pc.lineTo(N / 2 + Math.cos(a1) * N, N / 2 + Math.sin(a1) * N); pc.closePath(); pc.clip(); pc.drawImage(c, 0, 0); b.append(p); const m = (a0 + a1) / 2; p.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(m) * 34}%,${Math.sin(m) * 20 - 14}%) rotate(${(Math.random() - .5) * 50}deg)`, opacity: 1, offset: .4 }, { transform: `translate(${Math.cos(m) * 52}%,${90 + Math.random() * 40}%) rotate(${(Math.random() - .5) * 150}deg)`, opacity: 0 }], { duration: 720, easing: 'ease-in' }).onfinish = () => p.remove(); }
+        g.clearRect(0, 0, N, N); g.drawImage(patch, 0, 0); g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#cdb489b8'; g.fillRect(0, 0, N, N); for (let k = 0; k < 900; k++) { g.fillStyle = Math.random() < .5 ? '#6b553355' : '#f3e2bd66'; g.fillRect(Math.random() * N, Math.random() * N, 2 + Math.random() * 3, 2 + Math.random() * 3); } g.restore(); pic.style.visibility = ''; g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#00000022'; g.fillRect(0, 0, N, N);
+        if (tool !== 'brush') { btn.brush.classList.add('nudge'); if (!cued) { cued = true; say('The hard rock is off! You are close to the fossil now, so be gentle.'); } }
       };
-      const at = e => { const q = c.getBoundingClientRect(); return [(e.clientX - q.left) / q.width * 240, (e.clientY - q.top) / q.height * 240]; };
-      b.onpointerdown = e => { if (open) return; down = true; b.setPointerCapture(e.pointerId); [lx, ly] = at(e); brush(lx, ly, 44); };
-      b.onpointermove = e => { if (!down || open) return; const [x, y] = at(e), d = Math.hypot(x - lx, y - ly), k = Math.max(1, Math.ceil(d / 14)); for (let i = 1; i <= k; i++) brush(lx + (x - lx) * i / k, ly + (y - ly) * i / k); lx = x; ly = y; };
+      const sweep = (x, y, r = 42) => {
+        const q = g.createRadialGradient(x, y, r * .35, x, y, r); q.addColorStop(0, '#000'); q.addColorStop(1, '#0000'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (Math.hypot((i + .5) * N / 8 - x, (j + .5) * N / 8 - y) < r * .95) hits.add(i * 8 + j);
+        if (Math.random() < .45) scrape(.06, .16, 3200);
+        if (hits.size > 36) { stage = 'open'; down = false; b.classList.remove('dust'); b.classList.add('open'); b.setAttribute('aria-label', FOSSILS[s.id].name); setTimeout(found, 450); }
+      };
+      const use = (x, y, first) => {
+        if (stage === 'rock') { if (!first) return; if (tool === 'chisel') strike(x, y); else warn('A brush cannot move hard rock. Which tool can?'); }
+        else if (stage === 'dust') { if (tool === 'brush') { btn.brush.classList.remove('nudge'); sweep(x, y, first ? 50 : 42); } else if (first) warn('Careful! You are close to the fossil now, and a chisel could crack it. Pick a gentler tool.'); }
+      };
+      b.onpointerdown = e => { if (stage === 'open') return; down = true; b.setPointerCapture(e.pointerId); [lx, ly] = at(e); use(lx, ly, true); };
+      b.onpointermove = e => { if (!down || stage !== 'dust' || tool !== 'brush') return; const [x, y] = at(e), k = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / 16)); for (let i = 1; i <= k && stage === 'dust'; i++) sweep(lx + (x - lx) * i / k, ly + (y - ly) * i / k); lx = x; ly = y; };
       b.onpointerup = b.onpointercancel = () => { down = false; };
-      b.onkeydown = e => { if (open || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); for (let i = 0; i < 4; i++) brush(40 + Math.random() * 160, 40 + Math.random() * 160, 46); };
-      let logged = false;
-      const found = async () => { await busyCard(); if (logged) return; logged = true; await showFind(s.id); b.classList.add('logged'); if (--left === 0) done(); };
+      b.onkeydown = e => { if (stage === 'open' || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); if (stage === 'dust' && tool === 'brush') for (let i = 0; i < 4 && stage === 'dust'; i++) sweep(N * (.18 + Math.random() * .64), N * (.18 + Math.random() * .64), 58); else use(N / 2, N / 2, true); };
+      const found = async () => { await busyCard(); if (logged) return; logged = true; await showFind(s.id); b.classList.add('logged'); if (--left === 0) { tray.remove(); delete work.dataset.tool; done(); } };
       b.onclick = () => { if (logged && !work.querySelector('.find')) peek(s.id); };
     });
   });
+}
+
+/* ---------- mapping: write down where each fossil was before it moves ---------- */
+const COLS = 'ABCDEF', LAYER_LINES = [21, 60]; // strings follow the edges of the rock layers
+async function mapSite(bgFile, spots, rowNames) {
+  clear(); bg(bgFile); const strings = el('div', 'strings'); for (let i = 1; i < 6; i++) { const l = el('i', 'v'); l.style.left = i / 6 * 100 + '%'; strings.append(l); } for (let i = 1; i < 3; i++) { const l = el('i', 'h'); l.style.top = LAYER_LINES[i - 1] + '%'; strings.append(l); } [...COLS].forEach((c, i) => { const t = el('span', '', c); t.style.left = (i + .5) / 6 * 100 + '%'; strings.append(t); }); work.append(strings);
+  const pics = {}; spots.forEach(s => { const d = el('div', 'spot open still'); d.style.cssText = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.w * 16 / 9}%`; d.append(Object.assign(new Image(), { src: fossilSrc(s.id), alt: FOSSILS[s.id].name })); pics[s.id] = d; work.append(d); });
+  const card = el('div', 'gridmap paper', '<h2>Site map</h2>'), grid = el('div', 'cells'); card.append(grid); work.append(card);
+  const cells = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) { const b = el('button', 'cell', `<span>${COLS[c]}${r + 1}</span>`); b.setAttribute('aria-label', `Square ${COLS[c]}${r + 1}`); cells.push(b); grid.append(b); }
+  const where = {};
+  for (let n = 0; n < spots.length; n++) {
+    const s = spots[n], col = Math.floor((s.x + s.w / 2) / 100 * 6), mid = s.y + s.w * 8 / 9, row = LAYER_LINES.filter(y => mid > y).length; Object.values(pics).forEach(p => p.classList.remove('logged')); pics[s.id].classList.add('logged');
+    say(n ? `Now map the glowing fossil: ${FOSSILS[s.id].name.toLowerCase()}.` : 'Before a fossil moves, scientists record exactly where it was. Look at the strings. Which square is the glowing fossil in?');
+    await new Promise(r => cells.forEach((b, i) => { b.onclick = () => { if (b.querySelector('img')) return; if (i === row * 6 + col) { sfx.find(); scrape(.2, .05, 4000); const fl = el('div', 'flash'); work.append(fl); setTimeout(() => fl.remove(), 400); b.append(Object.assign(new Image(), { src: fossilSrc(s.id), alt: '' })); where[s.id] = COLS[col] + (row + 1); r(); } else { sfx.hmm(); say(i % 6 !== col ? 'Check the letter at the top of that column. Which two strings is the fossil between?' : 'Right letter! Now check how far down it is.'); } }; }));
+  }
+  await say('Mapped! Now we will always know which fossils were found together, and in which layer.', 'Next'); return where;
+}
+
+/* ---------- plaster jacket: protect it for the trip ---------- */
+async function jacket(id, label, wrongLabel) {
+  clear(); bg('quarry'); setFx('dust');
+  const box = el('div', 'bench'), c = el('canvas'); c.width = 900; c.height = 600; const g = c.getContext('2d'); box.append(c); work.append(box);
+  const pic = new Image(); pic.src = fossilSrc(id); try { await pic.decode(); } catch (e) {}
+  const base = el('canvas'); base.width = 900; base.height = 600; const bgx = base.getContext('2d'), rock = new Image(); rock.src = 'art/quarry.webp'; try { await rock.decode(); } catch (e) {}
+  const fh = 330, fw = fh * pic.naturalWidth / pic.naturalHeight;
+  bgx.save(); bgx.beginPath(); bgx.moveTo(300, 600); bgx.quadraticCurveTo(345, 470, 235, 405); bgx.quadraticCurveTo(450, 330, 665, 405); bgx.quadraticCurveTo(555, 470, 600, 600); bgx.closePath(); bgx.clip(); const rw = rock.naturalWidth, rh = rock.naturalHeight; bgx.drawImage(rock, rw * .2, rh * .3, rw * .35, rh * .25, 200, 320, 520, 290); const sh = bgx.createLinearGradient(230, 0, 670, 0); sh.addColorStop(0, '#0009'); sh.addColorStop(.4, '#0000'); sh.addColorStop(1, '#000a'); bgx.fillStyle = sh; bgx.fillRect(200, 300, 520, 300); bgx.restore();
+  bgx.save(); bgx.shadowColor = '#000b'; bgx.shadowBlur = 22; bgx.shadowOffsetY = 8; bgx.drawImage(pic, 450 - fw / 2, 400 - fh + 35, fw, fh); bgx.restore(); g.drawImage(base, 0, 0);
+  const steps = [['paper', 'Cover it with wet paper', 'Plaster would stick to the fossil and be very hard to get off. What soft thing should go on first?'], ['plaster', 'Wrap it in plaster strips', 'It is not protected yet. Bones and teeth can crack on a bumpy ride.'], ['flip', 'Label it and lift it out', 'It is not ready to move yet. What still needs to go on?']];
+  await say('This one is big and easy to crack. Scientists dig around a fossil until it sits on a stand of rock. Then they wrap it, like a cast on a broken arm.', 'Let me try');
+  const cover = async (kind, text) => {
+    say(text); const cells = new Set(), need = [], L = 450 - fw / 2 - 18, T = 400 - fh + 18, CW = (fw + 36) / 7, CH = (fh + 22) / 6; for (let i = 0; i < 7; i++) for (let j = 0; j < 6; j++) if (Math.hypot((i - 3) / 3.6, (j - 2.5) / 3.1) < 1) need.push(i * 6 + j);
+    await new Promise(r => {
+      let down = false; const at = e => { const q = c.getBoundingClientRect(); return [(e.clientX - q.left) / q.width * 900, (e.clientY - q.top) / q.height * 600]; };
+      const lay = (x, y) => {
+        const i = Math.floor((x - L) / CW), j = Math.floor((y - T) / CH); if (i < 0 || j < 0 || i > 6 || j > 5) return;
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [-1, 0]]) { const a = i + di, b = j + dj, k = a * 6 + b; if (a < 0 || b < 0 || a > 6 || b > 5 || cells.has(k) || !need.includes(k)) continue; cells.add(k); const cx = L + (a + .5) * CW, cy = T + (b + .5) * CH; g.save(); g.translate(cx, cy); g.rotate((Math.random() - .5) * (kind === 'paper' ? .5 : .9)); g.shadowColor = '#0007'; g.shadowBlur = 7; g.shadowOffsetY = 2;
+          if (kind === 'paper') {
+            g.translate((Math.random() - .5) * 14, (Math.random() - .5) * 12); g.fillStyle = `hsl(${40 + Math.random() * 16} ${10 + Math.random() * 12}% ${84 + Math.random() * 11}%)`; g.globalAlpha = .9; g.beginPath(); const pts = 16; for (let q = 0; q < pts; q++) { const t = q / pts * 6.283, m = .72 + Math.random() * .42; g.lineTo(Math.cos(t) * CW * m, Math.sin(t) * CH * m); } g.closePath(); g.fill(); g.shadowColor = '#0000'; g.clip();
+            for (let q = 0; q < 9; q++) { const a = Math.random() * 6.283, x0 = (Math.random() - .5) * CW * 1.4, y0 = (Math.random() - .5) * CH * 1.4; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.cos(a) * 14, y0 + Math.sin(a) * 14, x0 + Math.cos(a + .6) * 34, y0 + Math.sin(a + .6) * 34); g.strokeStyle = q % 2 ? '#ffffffb0' : '#6b5f4a3a'; g.lineWidth = 1 + Math.random() * 2.2; g.stroke(); }
+          } else {
+            g.rotate((Math.random() - .5) * 1.1); const w = CW * (2.5 + Math.random() * .9), h = CH * (.62 + Math.random() * .22); g.fillStyle = `hsl(${34 + Math.random() * 10} ${14 + Math.random() * 12}% ${78 + Math.random() * 13}%)`; g.beginPath(); for (let q = 0; q <= 12; q++) g.lineTo(-w / 2 + w * q / 12, -h / 2 + (Math.random() - .5) * 7); for (let q = 0; q <= 5; q++) g.lineTo(w / 2 + (Math.random() - .5) * 12, -h / 2 + h * q / 5); for (let q = 12; q >= 0; q--) g.lineTo(-w / 2 + w * q / 12, h / 2 + (Math.random() - .5) * 7); for (let q = 5; q >= 0; q--) g.lineTo(-w / 2 + (Math.random() - .5) * 12, -h / 2 + h * q / 5); g.closePath(); g.fill(); g.shadowColor = '#0000'; g.clip();
+            g.strokeStyle = '#7d6b4840'; g.lineWidth = 1.1; for (let q = -w / 2; q < w / 2; q += 5) { g.beginPath(); g.moveTo(q, -h); g.lineTo(q + (Math.random() - .5) * 3, h); g.stroke(); } for (let q = -h / 2; q < h / 2; q += 5) { g.beginPath(); g.moveTo(-w, q); g.lineTo(w, q + (Math.random() - .5) * 3); g.stroke(); }
+            for (let q = 0; q < 5; q++) { g.fillStyle = '#fffdf3' + (q % 2 ? '70' : '48'); g.beginPath(); g.ellipse((Math.random() - .5) * w, (Math.random() - .5) * h, 12 + Math.random() * 26, 5 + Math.random() * 10, Math.random() * 3, 0, 7); g.fill(); }
+          }
+          g.restore(); scrape(.07, .14, kind === 'paper' ? 3600 : 900); }
+        if (cells.size >= need.length * .86) { c.onpointerdown = c.onpointermove = c.onkeydown = null; need.forEach(() => {}); r(); }
+      };
+      c.tabIndex = 0; c.style.cursor = 'grab'; c.style.touchAction = 'none'; c.onpointerdown = e => { down = true; c.setPointerCapture(e.pointerId); lay(...at(e)); }; c.onpointermove = e => { if (down) lay(...at(e)); }; c.onpointerup = c.onpointercancel = () => { down = false; }; c.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const k = need.find(k => !cells.has(k)); if (k != null) lay(L + (Math.floor(k / 6) + .5) * CW, T + (k % 6 + .5) * CH); } };
+    });
+    c.style.cursor = ''; sfx.find();
+  };
+  for (let n = 0; n < 3; n++) {
+    const list = el('div', 'nextstep paper', '<h2>What comes next?</h2>'); work.append(list); say(n ? 'Good. What is the next step?' : 'The fossil is out in the open now. What should you do first?');
+    await new Promise(r => shuffle(steps).forEach(([k, t, why]) => { const at = steps.findIndex(q => q[0] === k), b = el('button', 'opt', t); if (at < n) { b.disabled = true; b.classList.add('yes'); } b.onclick = () => { if (at === n) { sfx.tap(); r(); } else { sfx.hmm(); say(n === 0 && k === 'plaster' ? steps[0][2] : n === 0 ? steps[1][2] : steps[2][2]); } }; list.append(b); }));
+    list.remove();
+    if (n === 0) await cover('paper', 'Rub across the fossil to press on the wet paper.');
+    if (n === 1) await cover('plaster', 'Now lay strips of cloth soaked in plaster all the way across.');
+  }
+  const opt = el('div', 'nextstep paper', '<h2>Pick the most useful label</h2>'); work.append(opt); say('Someone in the lab may open this years from now. What will they need to know?');
+  await new Promise(r => shuffle([[label, 1], [wrongLabel, 0]]).forEach(([t, ok]) => { const b = el('button', 'opt', t); b.onclick = () => { if (ok) { sfx.find(); b.classList.add('yes'); opt.querySelectorAll('button').forEach(x => { x.disabled = true; }); r(); } else { sfx.hmm(); b.disabled = true; b.classList.add('off'); say('That is fun to read, but it does not tell the lab where the fossil came from.'); } }; opt.append(b); }));
+  opt.remove(); box.append(el('div', 'jlabel', label)); if (!REDUCED) c.animate([{ transform: 'none' }, { transform: 'translateY(-4%) rotate(-2deg)' }, { transform: 'none' }], 900); sfx.win();
+  await say('Safe and sound. At the lab, scientists will open the jacket and clean the fossil with tiny tools.', 'Next');
 }
 const busyCard = async () => { while (work.querySelector('.find')) await wait(150); };
 
@@ -262,45 +345,92 @@ async function evidence(key, truthName, ids) {
     sfx.find(); b.classList.add('yes'); box.querySelectorAll('.opt').forEach(o => { o.disabled = true; }); learn('evidence'); r(); }; box.append(b); }));
 }
 
-/* ---------- field camera ---------- */
-// Camera path over the 2560x1440 field picture. The video is filmed on this same path.
-const PATH = [[0, 1280, 700], [4, 1280, 720], [7, 560, 640], [10, 420, 720], [14, 1000, 720], [18, 1280, 560], [21, 700, 420], [24, 640, 360]];
-const CAMLEN = 24;
-const camAt = t => { let i = 0; while (i < PATH.length - 2 && t > PATH[i + 1][0]) i++; const a = PATH[i], b = PATH[i + 1]; let k = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))); k = k * k * (3 - 2 * k); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
-const FIELD = [{ id: 'jaw', x: 1105, y: 1065, r: 150 }, { id: 'stump', x: 1790, y: 960, r: 160 }, { id: 'leaf', x: 2130, y: 1110, r: 130 }, { id: 'shell', x: 800, y: 1165, r: 130 }];
+/* ---------- a camera students steer ---------- */
+// Every steerable picture uses a 2560 x 1440 map, whatever size the file is.
+const FW = 2560, FH = 1440;
+function steer({ src, small, total, word = 'Found', snow, paint, tap, hint, start }) {
+  const cam = el('div', 'cam'), c = el('canvas'), ctx = c.getContext('2d'), pic = new Image(); pic.src = `art/${src}.webp`;
+  c.tabIndex = 0; c.setAttribute('aria-label', 'Field camera. Use the arrow keys to look around, plus and minus to zoom, and Enter to tap the middle.');
+  const ctl = el('div', 'ctl'), zo = el('button', 'sq', '&minus;'), zi = el('button', 'sq', '+'), zt = el('span', 'zoom'), left = el('div', 'left', `${word} 0 of ${total}`), map = el('div', 'map', '<i></i>');
+  zo.setAttribute('aria-label', 'Zoom out'); zi.setAttribute('aria-label', 'Zoom in'); map.style.backgroundImage = `url(art/${small || src}.webp)`;
+  const mini = el('div', 'zooms'); mini.append(zo, zt, zi); ctl.append(left, mini, map);
+  const MIN = 1.25, MAX = 3.4, keys = new Set(), pts = new Map();
+  let x = FW / 2, y = FH * .42, z = 1, tx = start[0], ty = start[1], tz = start[2], hold = null, misses = 0, quiet = performance.now(), lastT = quiet, moved = 0, pinch = 0, view = null, clock = 0;
+  const api = { busy: false, cam, found(n, px, py) { left.textContent = `${word} ${n} of ${total}`; const d = el('b'); d.style.left = px / FW * 100 + '%'; d.style.top = py / FH * 100 + '%'; map.append(d); quiet = performance.now(); }, async glide(px, py, pz) { keys.clear(); hold = null; tx = px; ty = py; tz = pz; clamp(); await wait(REDUCED ? 150 : 950); }, zoom: () => tz, focus: () => c.focus({ preventScroll: true }), end() { cam.remove(); } };
+  const pads = [['up', 0, -1, '▲', 'Look up'], ['down', 0, 1, '▼', 'Look down'], ['west', -1, 0, '◀', 'Look left'], ['east', 1, 0, '▶', 'Look right']].map(([k, dx, dy, s, name]) => { const b = el('button', 'pad ' + k, s); b.setAttribute('aria-label', name); b.onpointerdown = e => { b.setPointerCapture(e.pointerId); hold = [dx, dy]; }; b.onpointerup = b.onpointercancel = () => { hold = null; }; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tx += dx * 260 / tz; ty += dy * 260 / tz; } }; return b; });
+  cam.append(c, el('div', 'frame'), ...pads, ctl); work.append(cam);
+  const flakes = Array.from({ length: REDUCED || !snow ? 0 : 70 }, () => [Math.random(), Math.random(), .35 + Math.random() * .65, Math.random() * 7]);
+  function clamp() { tz = Math.min(MAX, Math.max(MIN, tz)); const w = FW / tz / 2, h = FH / tz / 2; tx = Math.min(FW - w, Math.max(w, tx)); ty = Math.min(FH - h, Math.max(h, ty)); }
+  const zoomAt = (k, px = .5, py = .5) => { const old = tz; tz = Math.min(MAX, Math.max(MIN, tz * k)); tx += (px - .5) * FW * (1 / old - 1 / tz); ty += (py - .5) * FH * (1 / old - 1 / tz); clamp(); };
+  zi.onclick = () => { if (!api.busy) { sfx.tap(); zoomAt(1.35); } }; zo.onclick = () => { if (!api.busy) { sfx.tap(); zoomAt(1 / 1.35); } };
+  const place = e => { const q = c.getBoundingClientRect(); return [(e.clientX - q.left) / q.width, (e.clientY - q.top) / q.height]; };
+  c.onpointerdown = e => { if (api.busy) return; c.setPointerCapture(e.pointerId); pts.set(e.pointerId, place(e)); if (pts.size === 1) moved = 0; else { moved = 1; const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } cam.classList.add('drag'); };
+  c.onpointermove = e => {
+    if (!pts.has(e.pointerId) || api.busy) return; const n = place(e), o = pts.get(e.pointerId); pts.set(e.pointerId, n);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > .01) zoomAt(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; return; }
+    const dx = n[0] - o[0], dy = n[1] - o[1]; moved += Math.hypot(dx, dy); tx -= dx * FW / tz; ty -= dy * FH / tz; clamp();
+  };
+  const look = (px, py) => {
+    if (api.busy || !view) return; const ring = el('div', 'ring'); ring.style.left = px * 100 + '%'; ring.style.top = py * 100 + '%'; cam.append(ring); setTimeout(() => ring.remove(), 700);
+    if (!tap(view[0] + px * view[2], view[1] + py * view[3], api)) { sfx.tap(); if (++misses % 4 === 0) { hint(); quiet = performance.now(); } }
+  };
+  c.onpointerup = c.onpointercancel = e => { if (!pts.has(e.pointerId)) return; const t = pts.size === 1 && moved < .012; pts.delete(e.pointerId); if (!pts.size) cam.classList.remove('drag'); if (t && e.type === 'pointerup') look(...place(e)); };
+  c.addEventListener('wheel', e => { e.preventDefault(); if (!api.busy) zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .0045), ...place(e)); }, { passive: false });
+  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const kd = e => { if (api.busy || $('#journal').open) return; if (dirs[e.key]) { keys.add(e.key); e.preventDefault(); } else if (e.key === '+' || e.key === '=') zoomAt(1.2); else if (e.key === '-') zoomAt(1 / 1.2); else if (e.key === 'Enter' && document.activeElement === c) look(.5, .5); };
+  const ku = e => keys.delete(e.key); addEventListener('keydown', kd); addEventListener('keyup', ku);
+  (function tick(now) {
+    if (!cam.isConnected) { removeEventListener('keydown', kd); removeEventListener('keyup', ku); return; }
+    const dt = Math.min(.05, Math.max(0, (now - lastT) / 1000)); lastT = now; clock += dt;
+    if (!api.busy) { (hold ? [hold] : [...keys].map(k => dirs[k])).forEach(d => { tx += d[0] * dt * 1150 / tz; ty += d[1] * dt * 1150 / tz; }); clamp(); if (now - quiet > 45000) { hint(); quiet = now; } }
+    const k = 1 - Math.exp(-dt * (pts.size ? 22 : 7)); x += (tx - x) * k; y += (ty - y) * k; z += (tz - z) * k;
+    const q = c.getBoundingClientRect(), W = Math.min(2200, Math.round(q.width * Math.min(2, devicePixelRatio || 1))), H = Math.round(W * 9 / 16); if (W && c.width !== W) { c.width = W; c.height = H; }
+    const vw = FW / z, vh = FH / z, sx = Math.min(FW - vw, Math.max(0, x - vw / 2)), sy = Math.min(FH - vh, Math.max(0, y - vh / 2));
+    ctx.imageSmoothingQuality = 'high'; if (pic.naturalWidth) { const s = pic.naturalWidth / FW, t = pic.naturalHeight / FH; ctx.drawImage(pic, sx * s, sy * t, vw * s, vh * t, 0, 0, W, H); }
+    if (paint) { ctx.save(); ctx.scale(W / vw, W / vw); ctx.translate(-sx, -sy); paint(ctx, clock); ctx.restore(); }
+    ctx.fillStyle = '#ffffffd0'; for (const f of flakes) { f[3] += dt; f[1] = (f[1] + dt * .1 * f[2]) % 1; const px = ((f[0] + Math.sin(f[3]) * .006 - sx / FW * z * f[2] * .35) % 1 + 1) % 1, py = ((f[1] - sy / FH * z * f[2] * .35) % 1 + 1) % 1; ctx.beginPath(); ctx.arc(px * W, py * H, W * .0019 * f[2] * Math.sqrt(z), 0, 7); ctx.fill(); }
+    zt.textContent = z.toFixed(1) + '×'; map.firstChild.style.cssText = `left:${sx / FW * 100}%;top:${sy / FH * 100}%;width:${vw / FW * 100}%;height:${vh / FH * 100}%`;
+    view = [sx, sy, vw, vh]; requestAnimationFrame(tick);
+  })(performance.now());
+  return api;
+}
+
+// Prospecting in the Arctic. x and y mark the middle of each fossil, r is how close a tap must be.
+const FIELD = [{ id: 'jaw', x: 1105, y: 1065, r: 130 }, { id: 'stump', x: 1790, y: 960, r: 150 }, { id: 'leaf', x: 2130, y: 1110, r: 115 }, { id: 'shell', x: 800, y: 1165, r: 115 }];
+const FIELD_HINT = { jaw: 'Try near the river bank. Look for a row of little points.', stump: 'Look for something tall that does not match the round rocks.', leaf: 'Check the flat grey rocks. One has a pattern on it.', shell: 'Look low on the ground for a shape made of many flat plates.' };
 function fieldCamera() {
   return new Promise(done => {
-    const cam = el('div', 'cam'), v = el('video'), c = el('canvas'); c.width = 1280; c.height = 720; c.hidden = true; v.playsInline = true; v.muted = true; v.loop = true; v.preload = 'auto';
-    const ctl = el('div', 'ctl'), play = el('button', 'go', 'Pause'), bar = el('input'), left = el('div', 'left', `Found 0 of ${FIELD.length}`);
-    bar.type = 'range'; bar.min = 0; bar.max = CAMLEN; bar.step = .05; bar.value = 0; bar.setAttribute('aria-label', 'Move through the film');
-    ctl.append(play, bar, left); cam.append(v, c, el('div', 'frame'), ctl); work.append(cam);
-    let t = 0, playing = true, backup = false, lastT = performance.now(), busy = false, misses = 0; const got = new Set();
-    const still = new Image(); still.src = 'art/field.webp'; const ctx = c.getContext('2d');
-    const useBackup = () => { if (backup) return; backup = true; v.hidden = true; c.hidden = false; };
-    const guard = setTimeout(useBackup, 7000); v.onplaying = () => clearTimeout(guard); v.onerror = useBackup;
-    v.src = 'video/field.mp4'; const go = () => { const p = v.play(); if (p) p.catch(e => { if (e.name !== 'AbortError') useBackup(); }); }; go();
-    const setPlay = on => { playing = on; play.textContent = on ? 'Pause' : 'Play'; if (!backup) { if (on) go(); else v.pause(); } };
-    play.onclick = () => { if (!busy) { sfx.tap(); setPlay(!playing); } };
-    bar.oninput = () => { if (busy) return; setPlay(false); t = +bar.value; if (!backup) v.currentTime = Math.min(t, (v.duration || CAMLEN) - .05); };
-    (function tick(now) {
-      if (!cam.isConnected) { v.pause(); v.removeAttribute('src'); v.load(); return; }
-      const dt = Math.max(0, (now || lastT) - lastT) / 1000; lastT = now || lastT;
-      if (backup) { if (playing) t = (t + dt) % CAMLEN; const [x, y] = camAt(t); if (still.naturalWidth) { const q = still.naturalWidth / 2560; ctx.drawImage(still, x * q, y * q, 1280 * q, 720 * q, 0, 0, 1280, 720); } }
-      else if (playing) t = v.currentTime;
-      if (playing && document.activeElement !== bar) bar.value = t;
-      requestAnimationFrame(tick);
-    })(performance.now());
-    const look = async e => {
-      if (busy) return; const q = cam.getBoundingClientRect(), px = (e.clientX - q.left) / q.width * 1280, py = (e.clientY - q.top) / q.height * 720, [cx, cy] = camAt(backup ? t : v.currentTime);
-      const ring = el('div', 'ring'); ring.style.left = px / 12.8 + '%'; ring.style.top = py / 7.2 + '%'; cam.append(ring); setTimeout(() => ring.remove(), 700);
-      const hit = FIELD.find(f => Math.hypot(cx + px - f.x, cy + py - f.y) < f.r);
-      if (!hit) { sfx.tap(); if (++misses % 4 === 0) { const f = FIELD.find(f => !got.has(f.id)); say({ jaw: 'Try near the river bank. Look for a row of little points.', stump: 'Look for something tall that does not match the round rocks.', leaf: 'Check the flat grey rocks. One has a pattern on it.', shell: 'Look low on the ground for a shape made of many flat plates.' }[f.id]); } return; }
-      if (got.has(hit.id)) { toast('You already found that one'); return; }
-      busy = true; setPlay(false); got.add(hit.id); left.textContent = `Found ${got.size} of ${FIELD.length}`;
-      await showFind(hit.id); learn('observe', 'fossil'); busy = false;
-      if (got.size === FIELD.length) { clearTimeout(guard); done(); } else setPlay(true);
-    };
-    v.onclick = look; c.onclick = look;
+    const got = new Set();
+    steer({ src: 'field', small: 'polar', total: FIELD.length, snow: true, start: [FW / 2, FH * .56, 1.7], hint: () => { const f = FIELD.find(f => !got.has(f.id)); if (f) say(FIELD_HINT[f.id]); },
+      tap(wx, wy, api) {
+        const hit = FIELD.find(f => Math.hypot(wx - f.x, wy - f.y) < f.r); if (!hit) return false;
+        if (got.has(hit.id)) { toast('You already found that one'); return true; }
+        (async () => { api.busy = true; got.add(hit.id); api.found(got.size, hit.x, hit.y); const back = api.zoom(); await api.glide(hit.x, hit.y, 3.1); await showFind(hit.id); learn('observe', 'fossil'); if (got.size === FIELD.length) return done(); await api.glide(hit.x, hit.y, Math.min(back, 2.2)); api.busy = false; api.focus(); })(); return true;
+      } });
+  });
+}
+
+// Prospecting in Arizona: broken bits roll downhill, so follow them up to where they came from.
+const TRAIL = [[470, 1150], [900, 1060], [1290, 950], [1610, 830]], SOURCE = [1880, 700];
+function followTrail() {
+  return new Promise(async done => {
+    const wood = new Image(); wood.src = fossilSrc('wood'); try { await wood.decode(); } catch (e) {}
+    const bits = TRAIL.map((p, i) => { const c = el('canvas'); c.width = c.height = 120; const g = c.getContext('2d'), a = i * 1.7; g.translate(60, 60); g.rotate(a); g.beginPath(); [[-46, -14], [-18, -34], [30, -24], [48, 6], [14, 30], [-32, 22]].forEach(([x, y]) => g.lineTo(x * (.85 + (i % 3) * .1), y)); g.closePath(); g.clip(); const n = wood.naturalWidth || 560; g.drawImage(wood, n * (.02 + i * .05), n * .28, n * .4, n * .4, -60, -60, 120, 120); g.fillStyle = '#3a1f0c40'; g.fillRect(-60, -60, 120, 120); return c; });
+    const got = new Set(); let ready = false;
+    steer({ src: 'desert', total: TRAIL.length + 1, word: 'Trail', start: [560, 1060, 1.8],
+      hint: () => say(ready ? 'The pieces stop near the bottom of the rocks. Look for a lump that sparkles.' : got.size ? 'Pieces roll downhill. Look a little higher up and to the right for the next one.' : 'Look at the sand for a small brown piece with wood lines in it.'),
+      paint(g, t) {
+        TRAIL.forEach(([x, y], i) => { const s = 92 - i * 9; g.fillStyle = '#0007'; g.beginPath(); g.ellipse(x + 3, y + s * .2, s * .42, s * .14, 0, 0, 7); g.fill(); g.drawImage(bits[i], x - s / 2, y - s / 2 * .72, s, s * .72); if (got.has(i)) { g.strokeStyle = '#f2b33d'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, s * .62, 0, 7); g.stroke(); } });
+        const [x, y] = SOURCE; g.save(); g.translate(x, y); g.rotate(-.12); g.fillStyle = '#3a1d1070'; g.beginPath(); g.ellipse(-4, 15, 70, 10, 0, 0, 7); g.fill(); g.save(); g.beginPath(); g.moveTo(-62, 15); for (let q = 0; q <= 12; q++) { const a = Math.PI + q / 12 * Math.PI; g.lineTo(Math.cos(a) * (61 + (q % 3) * 2), 10 + Math.sin(a) * (44 + (q % 2) * 3)); } g.lineTo(62, 15); g.lineTo(34, 11); g.lineTo(8, 16); g.lineTo(-26, 12); g.closePath(); g.clip(); const n = wood.naturalWidth || 560; g.drawImage(wood, n * .06, n * .2, n * .88, n * .55, -66, -38, 132, 62); g.fillStyle = '#3a1f0c55'; g.fillRect(-70, -40, 140, 70); g.restore(); g.restore();
+        if (ready) { const k = .5 + .5 * Math.sin(t * 3.2); g.strokeStyle = `rgba(255,214,120,${.5 + k * .5})`; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 92 + k * 10, 0, 7); g.stroke(); }
+      },
+      tap(wx, wy, api) {
+        const i = TRAIL.findIndex(([x, y]) => Math.hypot(wx - x, wy - y) < 90);
+        if (i >= 0) { if (got.has(i)) { toast('You already marked that piece'); return true; } got.add(i); sfx.find(); api.found(got.size, ...TRAIL[i]); ready = got.size === TRAIL.length;
+          say(ready ? 'The trail of pieces stops here! That means the rest is close. Tap the place they came from.' : got.size === 1 ? 'A broken piece of stone wood! Rain washes pieces downhill. So which way should you look for the rest?' : 'Another one. Keep following them up the slope.'); return true; }
+        if (Math.hypot(wx - SOURCE[0], wy - SOURCE[1]) < 130) { if (!ready) { say('Interesting lump! First mark all the loose pieces, so none of them get lost.'); return true; } (async () => { api.busy = true; api.found(got.size + 1, ...SOURCE); sfx.win(); await api.glide(...SOURCE, 3.2); await say('You found the source, just like a real fossil hunter. Time to dig.', 'Get my tools'); done(); })(); return true; }
+        return false;
+      } });
   });
 }
 
@@ -309,8 +439,8 @@ const run = [
   async function firstLook() {
     bg('polar'); setFx('snow');
     await say('Welcome to Ellesmere Island. It is so cold here that no trees can grow. But our team keeps finding strange things in the rocks.', 'What things?');
-    await say('You tell me! Watch the field camera. Pause it, then tap anything that looks like it came from a living thing. There are four.', 'Start the camera');
-    say('Pause the film when you spot something. Then tap it to <b>observe</b> it up close.');
+    await say('You tell me! Scientists start by walking slowly and searching the ground. Steer the field camera and tap anything that looks like it came from a living thing. There are four.', 'Start searching');
+    say('Drag the picture to look around. Zoom in to <b>observe</b> something up close, then tap it.');
     await fieldCamera(); clear(); setFx('snow');
     await say('Pointed teeth, a shell, a leaf, and a tree stump, all turned to stone. Those are <b>fossils</b>. But this place is covered in snow! Something does not add up.', 'Next');
   },
@@ -331,13 +461,13 @@ const run = [
   },
   async function practiceDig() {
     bg('quarry'); setFx('dust'); const pair = shuffle(Object.keys(GROUPS)).slice(0, 2);
-    await say('This is a <b>quarry</b>, a deep pit where rock is dug out. This one is only a <b>model</b>. I hid the fossils so you can practice.', 'Let me dig');
+    await say('This is a <b>quarry</b>, a deep pit where rock is dug out. This one is only a <b>model</b>. I hid the fossils so you can practice with real tools.', 'Show me the tools');
     learn('quarry', 'model');
     for (let n = 0; n < 2; n++) {
       const hab = pair[n], ids = shuffle(GROUPS[hab]).slice(0, 2); clear(); bg('quarry'); setFx('dust');
-      const y = n ? 31 : 57;
-      say(n ? 'Now dig in the layer above it. Rub each circle to clear the rock away.' : 'Start with the bottom layer. Rub each circle to clear the rock away.');
-      await dig('quarry', [{ id: ids[0], x: 23, y, w: 13 }, { id: ids[1], x: 59, y, w: 13 }], [{ text: n ? 'Layer 2' : 'Layer 1', x: 3, y: y + 8 }]);
+      const y = n ? 30 : 60;
+      say(n ? 'Now dig in the layer above it. Chisel first, then brush.' : 'Start with the bottom layer. Tap with the <b>chisel</b> to break hard rock. When you get close to the fossil, switch to the <b>brush</b>.');
+      await dig('quarry', [{ id: ids[0], x: 23, y, w: 12 }, { id: ids[1], x: 59, y, w: 12 }], [{ text: n ? 'Layer 2' : 'Layer 1', x: 3, y: y + 8 }]);
       learn('trait', 'habitat');
       await claimScene({ ids, truth: hab, home: 'quarry', ask: n ? 'Use the <b>traits</b> again. What was this <b>habitat</b> like?' : 'Look at each fossil’s <b>traits</b>. What <b>habitat</b> did these living things need? Make a claim, and we will see how it looks.' });
       await evidence(hab, phrase(hab), ids); await say(n ? 'Two layers, two habitats, one place. You are ready for a real dig.' : 'That is how it works: a claim, then evidence.', n ? 'Go to Kansas' : 'Next layer');
@@ -347,12 +477,15 @@ const run = [
     bg('grassland'); setFx('seeds');
     await say('This is Kansas today. It is mostly grass and farms, and the nearest ocean is very far away. Let’s see what is under the ground.', 'Dig down');
     clear(); bg('quarry'); setFx('dust'); say('Dig in the deep layer. What was here first?');
-    await dig('quarry', [{ id: 'fish', x: 17, y: 57, w: 13 }, { id: 'shark', x: 43, y: 57, w: 13 }, { id: 'clam', x: 69, y: 57, w: 13 }], [{ text: 'Deep layer', x: 2, y: 65 }]);
+    const slots = shuffle([2, 19, 36, 53, 70]).slice(0, 3).sort((p, q) => p - q), deep = shuffle(['fish', 'shark', 'clam']).map((id, k) => ({ id, x: slots[k] + (slots[k] < 4 ? 1 : 0), y: 60, w: 12 }));
+    await dig('quarry', deep, [{ text: 'Deep layer', x: 1.5, y: 54 }]);
+    await mapSite('quarry', deep);
     await claimScene({ ids: ['fish', 'shark', 'clam'], truth: 'ocean', home: 'quarry', ask: 'Three fossils from deep under Kansas. What habitat was this?' });
     await evidence('ocean', 'an ocean', ['fish', 'clam']);
     await say('An ocean in the middle of Kansas! That was more than 66 million years ago. Now dig in the layer above it.', 'Keep digging');
-    clear(); bg('quarry'); setFx('dust'); say('Dig in the upper layer. Rub each circle to clear the rock.');
-    await dig('quarry', [{ id: 'horsejaw', x: 17, y: 31, w: 13 }, { id: 'mammoth', x: 43, y: 31, w: 13 }, { id: 'hoof', x: 69, y: 31, w: 13 }], [{ text: 'Upper layer', x: 2, y: 39 }]);
+    clear(); bg('quarry'); setFx('dust'); say('Dig in the upper layer. Remember: chisel for hard rock, brush near the fossil.');
+    await dig('quarry', [{ id: 'horsejaw', x: 19, y: 30, w: 12 }, { id: 'mammoth', x: 36, y: 30, w: 12 }, { id: 'hoof', x: 69, y: 30, w: 12 }], [{ text: 'Upper layer', x: 1.5, y: 25 }]);
+    await jacket('mammoth', 'Kansas, upper layer, square C2', 'Big cool tooth! Wow!');
     await claimScene({ ids: ['horsejaw', 'mammoth', 'hoof'], truth: 'grassland', home: 'quarry', ask: 'These are from the upper layer. Did the habitat change?' });
     await evidence('grassland', 'a grassland', ['horsejaw', 'mammoth']);
     clear(); bg('quarry');
@@ -363,7 +496,8 @@ const run = [
   async function arizona() {
     bg('desert'); setFx('dust');
     await say('This is the Painted Desert in Arizona. It is hot, dry, and dusty. A hiker says the rocks here look like firewood.', 'Firewood?');
-    learn('desert'); clear(); say('Clear the rock away and find out.');
+    learn('desert'); clear(); say('Search the ground for small broken pieces. Drag to look around, then tap what you find.');
+    await followTrail(); clear(); bg('desert'); say('Chisel away the hard rock, then brush off the dust.');
     await dig('desert', [{ id: 'wood', x: 24, y: 49, w: 15 }, { id: 'fern', x: 60, y: 47, w: 15 }]);
     await claimScene({ ids: ['wood', 'fern'], truth: 'forest', home: 'desert', ask: 'Here is a log made of stone, and a fern. What was this place like when they were alive?' });
     await evidence('forest', 'a forest', ['wood']);
