@@ -67,7 +67,7 @@ function bg(name) {
   const nextId = bgOn === 'A' ? 'B' : 'A', n = $('#bg' + nextId), o = $('#bg' + bgOn);
   n.style.backgroundImage = `url(art/${name}.webp)`; n.classList.add('on'); o.classList.remove('on'); bgOn = nextId;
 }
-const fossilSrc = id => `art/f_${id}.webp`;
+const fossilSrc = id => `art/f_${(FOSSILS[id] && FOSSILS[id].pic) || id}.webp`;
 const liveSrc = id => `art/l_${id}.webp`;
 const preload = list => list.forEach(src => { const i = new Image(); i.src = src; });
 
@@ -99,7 +99,7 @@ requestAnimationFrame(drawFx);
 /* ---------- screen helpers ---------- */
 const TASKS = [
   ['First Look', 'Ellesmere Island, the Arctic'], ['See It or Claim It?', 'Ellesmere Island, the Arctic'],
-  ['Practice Dig', 'The model quarry'], ['The Kansas Dig', 'Kansas, United States'],
+  ['Practice Dig', 'The model quarry'], ['Kansas Expedition', 'Kansas, United States'],
   ['The Arizona Dig', 'Arizona, United States'], ['Mystery Fossils', 'The model quarry'],
   ['Back to the Arctic', 'Ellesmere Island, the Arctic']
 ];
@@ -111,8 +111,8 @@ function hud(title, sub, n) {
 }
 /* Base Camp speaks. With a button label it waits for the button; without one it just shows. */
 let pending = null;
-function say(text, label) {
-  $('#radio').hidden = false; $('#radioText').innerHTML = ' ' + text; speak(text); sfx.radio();
+function say(text, label, who = 'Base Camp') {
+  $('#radio').hidden = false; $('#radio p>b').textContent = who; $('#radioText').innerHTML = ' ' + text; speak(text); sfx.radio();
   const b = $('#btnNext'); b.hidden = !label; pending = null;
   if (!label) return Promise.resolve();
   b.textContent = label;
@@ -225,28 +225,12 @@ function dig(bgFile, spots, tags = []) {
   });
 }
 
-/* ---------- mapping: write down where each fossil was before it moves ---------- */
-const COLS = 'ABCDEF', LAYER_LINES = [21, 60]; // strings follow the edges of the rock layers
-async function mapSite(bgFile, spots, rowNames) {
-  clear(); bg(bgFile); const strings = el('div', 'strings'); for (let i = 1; i < 6; i++) { const l = el('i', 'v'); l.style.left = i / 6 * 100 + '%'; strings.append(l); } for (let i = 1; i < 3; i++) { const l = el('i', 'h'); l.style.top = LAYER_LINES[i - 1] + '%'; strings.append(l); } [...COLS].forEach((c, i) => { const t = el('span', '', c); t.style.left = (i + .5) / 6 * 100 + '%'; strings.append(t); }); work.append(strings);
-  const pics = {}; spots.forEach(s => { const d = el('div', 'spot open still'); d.style.cssText = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.w * 16 / 9}%`; d.append(Object.assign(new Image(), { src: fossilSrc(s.id), alt: FOSSILS[s.id].name })); pics[s.id] = d; work.append(d); });
-  const card = el('div', 'gridmap paper', '<h2>Site map</h2>'), grid = el('div', 'cells'); card.append(grid); work.append(card);
-  const cells = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) { const b = el('button', 'cell', `<span>${COLS[c]}${r + 1}</span>`); b.setAttribute('aria-label', `Square ${COLS[c]}${r + 1}`); cells.push(b); grid.append(b); }
-  const where = {};
-  for (let n = 0; n < spots.length; n++) {
-    const s = spots[n], col = Math.floor((s.x + s.w / 2) / 100 * 6), mid = s.y + s.w * 8 / 9, row = LAYER_LINES.filter(y => mid > y).length; Object.values(pics).forEach(p => p.classList.remove('logged')); pics[s.id].classList.add('logged');
-    say(n ? `Now map the glowing fossil: ${FOSSILS[s.id].name.toLowerCase()}.` : 'Before a fossil moves, scientists record exactly where it was. Look at the strings. Which square is the glowing fossil in?');
-    await new Promise(r => cells.forEach((b, i) => { b.onclick = () => { if (b.querySelector('img')) return; if (i === row * 6 + col) { sfx.find(); scrape(.2, .05, 4000); const fl = el('div', 'flash'); work.append(fl); setTimeout(() => fl.remove(), 400); b.append(Object.assign(new Image(), { src: fossilSrc(s.id), alt: '' })); where[s.id] = COLS[col] + (row + 1); r(); } else { sfx.hmm(); say(i % 6 !== col ? 'Check the letter at the top of that column. Which two strings is the fossil between?' : 'Right letter! Now check how far down it is.'); } }; }));
-  }
-  await say('Mapped! Now we will always know which fossils were found together, and in which layer.', 'Next'); return where;
-}
-
 /* ---------- plaster jacket: protect it for the trip ---------- */
-async function jacket(id, label, wrongLabel) {
-  clear(); bg('quarry'); setFx('dust');
+async function jacket(id, label, wrongLabel, home = 'quarry') {
+  clear(); bg(home); setFx('dust');
   const box = el('div', 'bench'), c = el('canvas'); c.width = 900; c.height = 600; const g = c.getContext('2d'); box.append(c); work.append(box);
   const pic = new Image(); pic.src = fossilSrc(id); try { await pic.decode(); } catch (e) {}
-  const base = el('canvas'); base.width = 900; base.height = 600; const bgx = base.getContext('2d'), rock = new Image(); rock.src = 'art/quarry.webp'; try { await rock.decode(); } catch (e) {}
+  const base = el('canvas'); base.width = 900; base.height = 600; const bgx = base.getContext('2d'), rock = new Image(); rock.src = `art/${home}.webp`; try { await rock.decode(); } catch (e) {}
   const fh = 330, fw = fh * pic.naturalWidth / pic.naturalHeight;
   bgx.save(); bgx.beginPath(); bgx.moveTo(300, 600); bgx.quadraticCurveTo(345, 470, 235, 405); bgx.quadraticCurveTo(450, 330, 665, 405); bgx.quadraticCurveTo(555, 470, 600, 600); bgx.closePath(); bgx.clip(); const rw = rock.naturalWidth, rh = rock.naturalHeight; bgx.drawImage(rock, rw * .2, rh * .3, rw * .35, rh * .25, 200, 320, 520, 290); const sh = bgx.createLinearGradient(230, 0, 670, 0); sh.addColorStop(0, '#0009'); sh.addColorStop(.4, '#0000'); sh.addColorStop(1, '#000a'); bgx.fillStyle = sh; bgx.fillRect(200, 300, 520, 300); bgx.restore();
   bgx.save(); bgx.shadowColor = '#000b'; bgx.shadowBlur = 22; bgx.shadowOffsetY = 8; bgx.drawImage(pic, 450 - fw / 2, 400 - fh + 35, fw, fh); bgx.restore(); g.drawImage(base, 0, 0);
@@ -284,12 +268,12 @@ async function jacket(id, label, wrongLabel) {
   const opt = el('div', 'nextstep paper', '<h2>Pick the most useful label</h2>'); work.append(opt); say('Someone in the lab may open this years from now. What will they need to know?');
   await new Promise(r => shuffle([[label, 1], [wrongLabel, 0]]).forEach(([t, ok]) => { const b = el('button', 'opt', t); b.onclick = () => { if (ok) { sfx.find(); b.classList.add('yes'); opt.querySelectorAll('button').forEach(x => { x.disabled = true; }); r(); } else { sfx.hmm(); b.disabled = true; b.classList.add('off'); say('That is fun to read, but it does not tell the lab where the fossil came from.'); } }; opt.append(b); }));
   opt.remove(); box.append(el('div', 'jlabel', label)); if (!REDUCED) c.animate([{ transform: 'none' }, { transform: 'translateY(-4%) rotate(-2deg)' }, { transform: 'none' }], 900); sfx.win();
-  await say('Safe and sound. At the lab, scientists will open the jacket and clean the fossil with tiny tools.', 'Next');
+  await say('Safe and sound. At the lab, we will open the jacket and clean the fossil.', 'Next');
 }
 const busyCard = async () => { while (work.querySelector('.find')) await wait(150); };
 
 /* ---------- the claim scene: the world shows whatever you claim ---------- */
-const SIZE = { alligator: 37, turtle: 12, fern: 17, leafy: 24, conifer: 23, fish: 19, shark: 33, clam: 9, horse: 22, mammoth: 31 };
+const SIZE = { alligator: 37, turtle: 12, fern: 17, scaletree: 15, leafy: 24, conifer: 23, fish: 19, shark: 33, clam: 9, horse: 22, mammoth: 31 };
 const PLACE = [[27, 76], [57, 71], [81, 78]];
 const SWIM = { fish: [29, 50], shark: [62, 40], clam: [77, 77] };
 function livingScene(ids, hab, right) {
@@ -308,13 +292,13 @@ function livingScene(ids, hab, right) {
     else if (hab === 'ocean') { act = 'float'; y -= 10; }
     else if (hab === 'polar') act = 'shiver';
     if (f.live === 'leafy' && hab === 'forest') { x = 14; y = 63; }
-    const d = el('div', 'live ' + act + (f.live === 'conifer' || f.live === 'leafy' ? ' trunk' : ''), `<i><img src="${liveSrc(f.live)}" alt="${f.live === 'leafy' ? 'leafy tree' : f.live}"></i>`);
+    const d = el('div', 'live ' + act + (['conifer', 'leafy', 'scaletree'].includes(f.live) ? ' trunk' : ''), `<i><img src="${liveSrc(f.live)}" alt="${{ leafy: 'leafy tree', scaletree: 'scale tree' }[f.live] || f.live}"></i>`);
     d.style.cssText = `left:${x}%;top:${y}%;width:${w}%;animation-delay:${.5 + i * .18}s`; props.append(d);
   });
 }
 const leadKind = ids => { const k = ids.map(i => FOSSILS[i].kind); return k.includes('swim') ? 'swim' : k.includes('gator') ? 'gator' : k.includes('graze') ? 'graze' : 'tree'; };
 
-async function claimScene({ ids, truth, home, key = truth, ask, title }) {
+async function claimScene({ ids, truth, home, key = truth, ask, title, scene }) {
   const off = new Set(); let tries = 0;
   const order = shuffle(Object.keys(HABITATS));
   for (;;) {
@@ -325,7 +309,7 @@ async function claimScene({ ids, truth, home, key = truth, ask, title }) {
     const pick = await new Promise(r => order.forEach(h => {
       const b = el('button', 'hab', `<span>${HABITATS[h].name}</span>`); b.style.backgroundImage = `url(art/${h}.webp)`; b.disabled = off.has(h); b.onclick = () => { if (!work.querySelector('.find')) { sfx.tap(); r(h); } }; row.append(b);
     }));
-    clear(); bg(pick); setFx(HABITATS[pick].fx); livingScene(ids, pick, pick === truth);
+    clear(); bg(pick === truth && scene ? scene : pick); setFx(HABITATS[pick].fx); if (pick !== truth || !scene) livingScene(ids, pick, pick === truth);
     work.append(el('div', 'banner', `${title || 'Your claim'}: ${HABITATS[pick].name.toLowerCase()}`));
     if (pick === truth) {
       $('#radio').hidden = true; await wait(1100); sfx.win(); learn(pick); await say(RIGHT[key], 'Show my evidence'); return tries;
@@ -467,39 +451,23 @@ const run = [
       const hab = pair[n], ids = shuffle(GROUPS[hab]).slice(0, 2); clear(); bg('quarry'); setFx('dust');
       const y = n ? 30 : 60;
       say(n ? 'Now dig in the layer above it. Chisel first, then brush.' : 'Start with the bottom layer. Tap with the <b>chisel</b> to break hard rock. When you get close to the fossil, switch to the <b>brush</b>.');
-      await dig('quarry', [{ id: ids[0], x: 23, y, w: 12 }, { id: ids[1], x: 59, y, w: 12 }], [{ text: n ? 'Layer 2' : 'Layer 1', x: 3, y: y + 8 }]);
+      await dig('quarry', ids.map((id, k) => ({ id, x: (k ? 65 : 29) - DIGW[id] / 2, y: y + (12 - DIGW[id]) * 8 / 9, w: DIGW[id] })), [{ text: n ? 'Layer 2' : 'Layer 1', x: 3, y: y + 8 }]);
       learn('trait', 'habitat');
       await claimScene({ ids, truth: hab, home: 'quarry', ask: n ? 'Use the <b>traits</b> again. What was this <b>habitat</b> like?' : 'Look at each fossil’s <b>traits</b>. What <b>habitat</b> did these living things need? Make a claim, and we will see how it looks.' });
       await evidence(hab, phrase(hab), ids); await say(n ? 'Two layers, two habitats, one place. You are ready for a real dig.' : 'That is how it works: a claim, then evidence.', n ? 'Go to Kansas' : 'Next layer');
     }
   },
   async function kansas() {
-    bg('grassland'); setFx('seeds');
-    await say('This is Kansas today. It is mostly grass and farms, and the nearest ocean is very far away. Let’s see what is under the ground.', 'Dig down');
-    clear(); bg('quarry'); setFx('dust'); say('Dig in the deep layer. What was here first?');
-    const slots = shuffle([2, 19, 36, 53, 70]).slice(0, 3).sort((p, q) => p - q), deep = shuffle(['fish', 'shark', 'clam']).map((id, k) => ({ id, x: slots[k] + (slots[k] < 4 ? 1 : 0), y: 60, w: 12 }));
-    await dig('quarry', deep, [{ text: 'Deep layer', x: 1.5, y: 54 }]);
-    await mapSite('quarry', deep);
-    await claimScene({ ids: ['fish', 'shark', 'clam'], truth: 'ocean', home: 'quarry', ask: 'Three fossils from deep under Kansas. What habitat was this?' });
-    await evidence('ocean', 'an ocean', ['fish', 'clam']);
-    await say('An ocean in the middle of Kansas! That was more than 66 million years ago. Now dig in the layer above it.', 'Keep digging');
-    clear(); bg('quarry'); setFx('dust'); say('Dig in the upper layer. Remember: chisel for hard rock, brush near the fossil.');
-    await dig('quarry', [{ id: 'horsejaw', x: 19, y: 30, w: 12 }, { id: 'mammoth', x: 36, y: 30, w: 12 }, { id: 'hoof', x: 69, y: 30, w: 12 }], [{ text: 'Upper layer', x: 1.5, y: 25 }]);
-    await jacket('mammoth', 'Kansas, upper layer, square C2', 'Big cool tooth! Wow!');
-    await claimScene({ ids: ['horsejaw', 'mammoth', 'hoof'], truth: 'grassland', home: 'quarry', ask: 'These are from the upper layer. Did the habitat change?' });
-    await evidence('grassland', 'a grassland', ['horsejaw', 'mammoth']);
-    clear(); bg('quarry');
-    const box = el('div', 'opts paper', '<h2>Which layer formed first?</h2>'); work.append(box); say('New layers pile up on top of old ones, like dirty clothes in a basket. So which layer came first?');
-    await new Promise(r => shuffle([['The deep layer, with the fish', 1], ['The upper layer, with the mammoth', 0]]).forEach(([t, ok]) => { const b = el('button', 'opt', t); b.onclick = () => { if (ok) { sfx.find(); b.classList.add('yes'); box.querySelectorAll('.opt').forEach(o => { o.disabled = true; }); r(); } else { sfx.hmm(); b.disabled = true; b.classList.add('off'); say('Think about the basket. Which clothes went in first: the ones on top, or the ones at the bottom?'); } }; box.append(b); }));
-    await say('Right. The ocean came first. Later it was grassland, and it still is today.', 'Back to camp');
+    const from = new URLSearchParams(location.search).get('step'), first = !kansas.used && from; kansas.used = true;
+    return kansasExpedition({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, fossilSrc, sheet, pressed, cover, learn, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, speak, preload, reseed: seedFor, sub: t => { $('#hudSub').textContent = t; } })(first ? first - 1 : null);
   },
   async function arizona() {
     bg('desert'); setFx('dust');
     await say('This is the Painted Desert in Arizona. It is hot, dry, and dusty. A hiker says the rocks here look like firewood.', 'Firewood?');
     learn('desert'); clear(); say('Search the ground for small broken pieces. Drag to look around, then tap what you find.');
-    await followTrail(); clear(); bg('desert'); say('Chisel away the hard rock, then brush off the dust.');
-    await dig('desert', [{ id: 'wood', x: 24, y: 49, w: 15 }, { id: 'fern', x: 60, y: 47, w: 15 }]);
-    await claimScene({ ids: ['wood', 'fern'], truth: 'forest', home: 'desert', ask: 'Here is a log made of stone, and a fern. What was this place like when they were alive?' });
+    await followTrail(); clear(); bg('ground'); say('Kneel down and look closely at the ground. Chisel away the hard rock, then brush off the dust.');
+    await dig('ground', [{ id: 'wood', x: 21, y: 27, w: 19 }, { id: 'fern', x: 60, y: 42, w: 10.5 }]);
+    await claimScene({ ids: ['wood', 'fern'], truth: 'forest', home: 'ground', ask: 'Here is a log made of stone, and a fern. What was this place like when they were alive?' });
     await evidence('forest', 'a forest', ['wood']);
     await say('This dry desert was a green, rainy forest more than 200 million years ago. Places can change that much.', 'Next');
   },
@@ -610,12 +578,16 @@ function openJournal() {
   j.innerHTML = `<header><h2>Field journal</h2><button class="quiet" id="jPrint">Print</button><button class="go" id="jClose">Close</button></header><div class="words"></div>${S.finds.length ? '<h3>Fossils you logged</h3><div class="notes"></div>' : ''}`;
   Object.keys(WORDS).forEach(id => { const [w, d] = WORDS[id], has = S.words.includes(id), b = el('button', 'w' + (has ? '' : ' no'), has ? `<b>${w}</b>${d}` : '<b>?</b>Not found yet'); if (has) b.onclick = () => speak(`${w}. ${d}`, true); else b.disabled = true; j.querySelector('.words').append(b); });
   if (S.finds.length) S.finds.forEach(id => j.querySelector('.notes').append(el('figure', '', `<img src="${fossilSrc(id)}" alt=""><figcaption>${FOSSILS[id].name}</figcaption>`)));
+  const reps = kansasReports(); if (reps.length) { j.append(el('h3', '', 'My Kansas reports')); reps.forEach(r => j.append(el('div', 'rep', `<b>I claim the ${r.layer} was once ${r.was}.</b> My evidence: ${r.ev.map(low1).join(', and ')}. This fits because ${low1(r.why)}.`))); }
   j.querySelector('#jClose').onclick = () => j.close(); j.querySelector('#jPrint').onclick = printJournal; j.showModal();
 }
 $('#btnJournal').onclick = () => { sfx.tap(); openJournal(); };
+const low1 = t => t.charAt(0).toLowerCase() + t.slice(1);
+const kansasReports = () => [['low', 'bottom layer', 'a forest'], ['mid', 'middle layer', 'an ocean'], ['top', 'top layer', 'a grassland']].filter(q => S.k && S.k.claims && S.k.claims[q[0]]).map(q => ({ layer: q[1], was: q[2], ...S.k.claims[q[0]] }));
 function printJournal() {
   const lines = n => '<div class="line"></div>'.repeat(n);
   $('#print').innerHTML = `<h1>Mystery in the Ice: Field Journal</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><table><tr><th>Word</th><th>What it means</th><th class="draw">Draw it or use it</th></tr>${Object.values(WORDS).map(([w, d]) => `<tr><td><b>${w}</b></td><td>${d}</td><td></td></tr>`).join('')}</table><div class="brk"></div><h1>My report</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><h2>My claim: What was Ellesmere Island like long ago?</h2>${lines(3)}<h2>My evidence: Which fossils help show this?</h2>${lines(6)}<h2>How the evidence fits my claim</h2>${lines(6)}`;
+  const reps = kansasReports(); if (reps.length) $('#print').insertAdjacentHTML('beforeend', `<div class="brk"></div><h1>My Kansas reports</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div>${reps.map(r => `<h2>The ${r.layer}</h2><p><b>My claim:</b> This layer was once ${r.was}.</p><p><b>My evidence:</b> ${r.ev.join('. ')}.</p><p><b>It fits because:</b> ${low1(r.why)}.</p>`).join('')}<h2>How did Kansas change? Draw all three habitats in order, oldest first.</h2><table class="three"><tr><td></td><td></td><td></td></tr></table>`);
   window.print();
 }
 
@@ -624,7 +596,7 @@ async function play(from) {
   for (let n = from; n < run.length; n++) {
     S.task = n; save(); clear(); cover.replaceChildren(); seedFor(n + 1);
     if (n === 4 && from !== 4) { if (await camp() === 'stop') return title(); }
-    hud(TASKS[n][0], TASKS[n][1], n); await run[n]();
+    hud(TASKS[n][0], TASKS[n][1], n); if (await run[n]() === 'stop') return title();
   }
   S.task = run.length; save(); await realPage(); await finish();
 }
@@ -639,9 +611,10 @@ async function title() {
   return play(Math.min(S.task, run.length - 1));
 }
 
-preload(['polar', 'forest', 'quarry', 'ocean', 'grassland', 'desert', 'field'].map(n => `art/${n}.webp`));
+preload(['polar', 'forest', 'quarry', 'ocean', 'grassland', 'desert', 'field', 'ground'].map(n => `art/${n}.webp`));
 preload(Object.keys(FOSSILS).map(fossilSrc)); preload(Object.keys(SIZE).map(liveSrc));
 // Teachers: add ?task=1 to ?task=7 to the address to open any part, or ?task=end for the last page.
+// Inside Kansas, add &step=1 to &step=15 as well (example: ?task=4&step=6 opens the lab).
 const jump = new URLSearchParams(location.search).get('task');
 if (jump === 'end') { S.done = true; S.task = run.length; finish(); } else if (jump >= 1 && jump <= 7) play(+jump - 1); else title();
 })();
