@@ -7,7 +7,7 @@ window.kansasExpedition = G => {
   const LAYERS = {
     top: { name: 'Top layer', bg: 'k_top', ids: ['horsejaw', 'mammoth', 'hoof'], truth: 'grassland', phrase: 'a grassland', age: 'Thousands of years ago' },
     mid: { name: 'Middle layer', bg: 'k_mid', ids: ['fish', 'shark', 'clam'], truth: 'ocean', phrase: 'an ocean', age: 'About 80 million years ago' },
-    low: { name: 'Bottom layer', bg: 'k_low', ids: ['fern', 'bark', 'kstump'], truth: 'forest', phrase: 'a forest', age: 'About 300 million years ago' }
+    low: { name: 'Bottom layer', scene: 'swamp', bg: 'k_low', ids: ['fern', 'bark', 'kstump'], truth: 'forest', phrase: 'a forest', age: 'About 300 million years ago' }
   };
   const ORDER = ['low', 'mid', 'top'];
 
@@ -21,7 +21,8 @@ window.kansasExpedition = G => {
     bark: ['bark', 'A pattern from the bark of a tree', true], kstump: ['kstump', 'A tree stump with spreading roots', true]
   };
   const layerOf = id => ORDER.find(l => LAYERS[l].ids.includes(id));
-  const K = () => { const s = state(); if (!s.k) s.k = { step: 0, dug: [], map: {}, notes: [], guess: null, claims: {} }; return s.k; };
+  let slot = 'k'; // colorado.js keeps its progress in a slot of its own
+  const K = () => { const s = state(); if (!s[slot]) s[slot] = { step: 0, dug: [], map: {}, notes: [], guess: null, claims: {} }; return s[slot]; };
   const note = (...ids) => { const k = K(); ids.forEach(i => { if (!k.notes.includes(i)) k.notes.push(i); }); save(); };
   const low = s => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -46,7 +47,7 @@ window.kansasExpedition = G => {
     return ids.map((id, n) => { const w = G.DIGW[id] || 12; return { id, cell: used[n], x: (used[n] % 4 + .5) * GX - w / 2, y: G0 + (Math.floor(used[n] / 4) + .5) * GY - w * 8 / 9, w }; });
   }
   const cellName = c => COLS[c % 4] + (Math.floor(c / 4) + 1);
-  async function mapLayer(spots) {
+  async function mapLayer(spots, brief) {
     const net = el('div', 'strings'); for (let i = 1; i <= 4; i++) { const v = el('i', 'v'); v.style.cssText = `left:${i * GX}%;top:${G0}%;height:${GY * 3}%;bottom:auto`; net.append(v); } for (let i = 0; i <= 3; i++) { const h = el('i', 'h'); h.style.cssText = `top:${G0 + i * GY}%;left:0;right:auto;width:${GX * 4}%`; net.append(h); }
     [...COLS].forEach((c, i) => { const t = el('span', '', c); t.style.left = (i + .5) * GX + '%'; net.append(t); }); [1, 2, 3].forEach(r => { const t = el('span', 'rn', r); t.style.top = G0 + (r - .5) * GY + '%'; net.append(t); }); work.append(net);
     const pics = {}; spots.forEach(s => { const d = el('div', 'spot open still'); d.style.cssText = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.w * 16 / 9}%`; d.append(Object.assign(new Image(), { src: fossilSrc(s.id), alt: G.FOSSILS[s.id].name })); pics[s.id] = d; work.append(d); });
@@ -54,7 +55,7 @@ window.kansasExpedition = G => {
     const cells = Array.from({ length: 12 }, (_, i) => { const b = el('button', 'cell', `<span>${cellName(i)}</span>`); b.setAttribute('aria-label', 'Square ' + cellName(i)); grid.append(b); return b; });
     for (let n = 0; n < spots.length; n++) {
       const s = spots[n]; Object.values(pics).forEach(p => p.classList.remove('logged')); pics[s.id].classList.add('logged');
-      say(n ? `Now map the glowing fossil: ${low(G.FOSSILS[s.id].name)}.` : K().dug.length ? 'Map time. Find the letter and the number for the glowing fossil.' : 'Before a fossil moves, scientists record exactly where it was. Find the letter at the top and the number on the side. Which square is the glowing fossil in?');
+      say(n ? `Now map the glowing fossil: ${low(G.FOSSILS[s.id].name)}.` : brief || K().dug.length ? 'Map time. Find the letter and the number for the glowing fossil.' : 'Before a fossil moves, scientists record exactly where it was. Find the letter at the top and the number on the side. Which square is the glowing fossil in?');
       await new Promise(r => cells.forEach((b, i) => { b.onclick = () => { if (b.querySelector('img')) return; if (i === s.cell) { sfx.find(); const fl = el('div', 'flash'); work.append(fl); setTimeout(() => fl.remove(), 400); b.append(Object.assign(new Image(), { src: fossilSrc(s.id), alt: '' })); K().map[s.id] = cellName(i); save(); r(); } else { sfx.hmm(); say(i % 4 !== s.cell % 4 ? 'Check the letter at the top of that column. Which two strings is the fossil between?' : 'Right letter! Now check the number on the side.'); } }; }));
     }
     await say('Mapped! Now we will always know which fossils were found together, and in which layer.', 'Next');
@@ -88,9 +89,9 @@ window.kansasExpedition = G => {
   }
 
   // Cut a fossil picture into jagged pieces that share edges. Positions are fractions of the whole picture.
-  async function cutPieces(id, seed) {
+  async function cutPieces(id, seed, nx = 4, ny = 2) {
     const img = new Image(); img.src = fossilSrc(id); try { await img.decode(); } catch (e) {}
-    const W = img.naturalWidth, H = img.naturalHeight, nx = 4, ny = 2; let s = seed * 9973; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    const W = img.naturalWidth, H = img.naturalHeight; let s = seed * 9973; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
     const pt = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) pt.push([(i + (i && i < nx ? (r() - .5) * .34 : 0)) / nx, (j + (j && j < ny ? (r() - .5) * .3 : 0)) / ny]);
     const mids = {}; const edge = (a, b) => { const k = Math.min(a, b) + '_' + Math.max(a, b); if (!mids[k]) { const A = pt[Math.min(a, b)], B = pt[Math.max(a, b)], onEdge = (A[0] === B[0] && (A[0] === 0 || A[0] === 1)) || (A[1] === B[1] && (A[1] === 0 || A[1] === 1)); mids[k] = [.28, .52, .77].map(t => [A[0] + (B[0] - A[0]) * t + (onEdge ? 0 : (r() - .5) * .055), A[1] + (B[1] - A[1]) * t + (onEdge ? 0 : (r() - .5) * .08)]); } return a < b ? mids[k] : mids[k].slice().reverse(); };
     const out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -151,8 +152,8 @@ window.kansasExpedition = G => {
     });
     c.style.opacity = 0; sfx.find(); await say('Look how clean it is! Now we can see every detail.', 'Next');
   }
-  async function puzzle() {
-    bench(); const P = await cutPieces('fish', 5), board = el('div', 'board'); board.style.aspectRatio = P[0].ratio; work.append(board); say('Time to fix the fish. Drag each piece to where it fits. Look at the edges and the lines of the bones.');
+  async function puzzle(o = { id: 'fish', seed: 5, start: 'Time to fix the fish. Drag each piece to where it fits. Look at the edges and the lines of the bones.', miss: 'Not quite. Do the bone lines match the pieces around it?', end: 'The fish is whole again! Real scientists use special glue to hold pieces together.' }) {
+    bench(); const P = await cutPieces(o.id, o.seed, o.nx, o.ny), board = el('div', 'board'); board.style.aspectRatio = P[0].ratio; board.style.width = `min(46%, ${64 * 9 / 16 * P[0].ratio}%)`; work.append(board); say(o.start);
     let placed = 0, sel = null; const home = shuffle([[54, 13], [69, 13], [84, 13], [54, 31], [69, 31], [84, 31], [61, 46], [77, 46]]);
     await new Promise(done => {
       P.forEach((p, i) => {
@@ -162,11 +163,11 @@ window.kansasExpedition = G => {
         let off = null, moved = 0; b.style.width = target()[2] + '%';
         b.onpointerdown = e => { if (b.disabled) return; b.setPointerCapture(e.pointerId); const q = b.getBoundingClientRect(); off = [e.clientX - q.x, e.clientY - q.y]; moved = 0; b.classList.add('lift'); };
         b.onpointermove = e => { if (!off) return; const w = work.getBoundingClientRect(); moved++; b.style.left = (e.clientX - off[0] - w.x) / w.width * 100 + '%'; b.style.top = (e.clientY - off[1] - w.y) / w.height * 100 + '%'; };
-        b.onpointerup = b.onpointercancel = () => { if (!off) return; off = null; b.classList.remove('lift'); const [x, y] = target(), dx = parseFloat(b.style.left) - x, dy = (parseFloat(b.style.top) - y) * 9 / 16; if (moved > 2) { if (Math.hypot(dx, dy) < 3.4) snap(); else { const w = work.getBoundingClientRect(), q = board.getBoundingClientRect(), cx = b.getBoundingClientRect(); if (cx.x + cx.width / 2 > q.x && cx.x + cx.width / 2 < q.right && cx.y + cx.height / 2 > q.y && cx.y + cx.height / 2 < q.bottom) { sfx.tap(); say('Not quite. Do the bone lines match the pieces around it?'); } } } };
+        b.onpointerup = b.onpointercancel = () => { if (!off) return; off = null; b.classList.remove('lift'); const [x, y] = target(), dx = parseFloat(b.style.left) - x, dy = (parseFloat(b.style.top) - y) * 9 / 16; if (moved > 2) { if (Math.hypot(dx, dy) < 3.4) snap(); else { const w = work.getBoundingClientRect(), q = board.getBoundingClientRect(), cx = b.getBoundingClientRect(); if (cx.x + cx.width / 2 > q.x && cx.x + cx.width / 2 < q.right && cx.y + cx.height / 2 > q.y && cx.y + cx.height / 2 < q.bottom) { sfx.tap(); say(o.miss); } } } };
         b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!b.disabled) snap(); } };
       });
     });
-    board.classList.add('whole'); sfx.win(); await say('The fish is whole again! Real scientists use special glue to hold pieces together.', 'Next');
+    board.classList.add('whole'); sfx.win(); await say(o.end, 'Next');
   }
   // Spots to find under the magnifier, as fractions of the picture.
   const LENS = {
@@ -191,11 +192,12 @@ window.kansasExpedition = G => {
     mid: ['Fins and tails push an animal through water', ['Some fish are very colorful', 'We cannot see color in this fossil. What are fins and tails for?'], ['Chalk is a soft kind of rock', 'That is about the rock. What are fins and tails for?']],
     top: ['Flat teeth are made for grinding up grass', ['Mammoths were bigger than horses', 'True, but size does not tell us where they found food.'], ['Bones are hard and strong', 'That is true of bones from any habitat. What are flat teeth for?']]
   };
-  async function buildCase(l) {
-    const L = LAYERS[l]; clear(); bg(l === 'low' ? 'swamp' : L.truth); setFx(''); const pool = K().notes.length >= 8 ? K().notes : Object.keys(NOTES), mine = pool.filter(n => layerOf(NOTES[n][0]) === l), others = shuffle(pool.filter(n => layerOf(NOTES[n][0]) !== l && NOTES[n][2])).slice(0, 2), good = shuffle(mine.filter(n => NOTES[n][2])).slice(0, 3), weak = mine.filter(n => !NOTES[n][2]);
-    document.querySelector('#toast').classList.remove('on'); const page = el('div', 'case paper', `<h2>My report: ${low(L.name)}</h2><p>I <b>claim</b> this layer was once <b>${L.phrase}</b>.</p><p>My <b>evidence</b> is:</p><div class="slot"></div><div class="slot"></div><p class="because">This fits because:</p><div class="slot why"></div>`), tray = el('div', 'cards'); work.append(page, tray);
-    say('Build your report from your own notes. Choose <b>two</b> notes that help prove your claim.'); const slots = page.querySelectorAll('.slot'), ev = [];
+  async function buildCase(l, D = { LAYERS, NOTES, WHY, layerOf, thing: 'layer', ready: 8, start: 'Build your report from your own notes. Choose <b>two</b> notes that help prove your claim.' }) {
+    const { LAYERS, NOTES, WHY, layerOf } = D, L = LAYERS[l]; let slips = 0; clear(); bg(L.scene || L.truth); setFx(''); const pool = K().notes.length >= D.ready ? K().notes : Object.keys(NOTES), mine = pool.filter(n => layerOf(NOTES[n][0]) === l), others = shuffle(pool.filter(n => layerOf(NOTES[n][0]) !== l && NOTES[n][2])).slice(0, 2), good = shuffle(mine.filter(n => NOTES[n][2])).slice(0, 3), weak = mine.filter(n => !NOTES[n][2]);
+    document.querySelector('#toast').classList.remove('on'); const page = el('div', 'case paper', `<h2>My report: ${low(L.name)}</h2><p>I <b>claim</b> this ${D.thing} was once <b>${L.phrase}</b>.</p><p>My <b>evidence</b> is:</p><div class="slot"></div><div class="slot"></div><p class="because">This fits because:</p><div class="slot why"></div>`), tray = el('div', 'cards'); work.append(page, tray);
+    say(D.start); const slots = page.querySelectorAll('.slot'), ev = [];
     await new Promise(r => shuffle([...good, ...weak, ...others]).forEach(n => { const [id, text, ok, why] = NOTES[n], b = el('button', 'ncard', `<img src="${fossilSrc(id)}" alt=""><span>${text}</span>`); b.onclick = () => {
+      if (D.light && !slips && (layerOf(id) !== l || !ok)) { slips++; sfx.hmm(); say('Hmm. Check that note. Is it from this place, and does it tell you about the habitat?'); return; }
       if (layerOf(id) !== l) { sfx.hmm(); b.disabled = true; say(`Check your map. That fossil came from the ${low(LAYERS[layerOf(id)].name)}, not this one.`); return; }
       if (!ok) { sfx.hmm(); b.disabled = true; say(why); return; }
       sfx.find(); slots[ev.length].textContent = text; slots[ev.length].classList.add('full'); ev.push(text); b.disabled = true; b.classList.add('used'); if (ev.length === 2) r(); else say('That is strong evidence. Choose one more.'); }; tray.append(b); }));
@@ -232,8 +234,8 @@ window.kansasExpedition = G => {
   }
   const $hide = () => { document.querySelector('#radio').hidden = true; };
 
-  async function pause(title, text, next) {
-    $hide(); clear(); bg('grassland'); setFx('seeds'); const d = sheet(`<h2>${title}</h2><p>${text}</p><p>Your work is saved on this Chromebook, so this is a good place to stop.</p><div class="acts"><button class="go" data-go="on">${next}</button><button class="quiet" data-go="stop">Stop for today</button></div>`); G.speak(`${title}. ${text}`); const g = await pressed(d, '[data-go]'); cover.replaceChildren(); return g;
+  async function pause(title, text, next, home = 'grassland') {
+    $hide(); clear(); bg(home); setFx('seeds'); const d = sheet(`<h2>${title}</h2><p>${text}</p><p>Your work is saved on this Chromebook, so this is a good place to stop.</p><div class="acts"><button class="go" data-go="on">${next}</button><button class="quiet" data-go="stop">Stop for today</button></div>`); G.speak(`${title}. ${text}`); const g = await pressed(d, '[data-go]'); cover.replaceChildren(); return g;
   }
 
   /* ---------- the expedition, one saved step at a time ---------- */
@@ -248,15 +250,17 @@ window.kansasExpedition = G => {
       if (i === 2) await say(`One layer left: the ${low(LAYERS[l].name)}. Let’s finish the dig.`, 'Dig'); clear(); bg(LAYERS[l].bg); setFx('dust'); await DIG[l](); K().dug.push(l); save(); clear(); await say(i === 2 ? 'That is the last one. Nine fossils, all mapped and packed!' : 'Great work in this layer.', 'Next');
     }]),
     ['Dig site', () => pause('The dig is done!', 'You dug three layers and packed nine fossils. Next stop: the fossil lab.', 'Go to the lab')],
-    ['Fossil lab', openJacket], ['Fossil lab', () => cleanFossil('horsejaw')], ['Fossil lab', puzzle],
+    ['Fossil lab', openJacket], ['Fossil lab', () => cleanFossil('horsejaw')], ['Fossil lab', () => puzzle()],
     ['Fossil lab', async () => { await magnify('fish', true); await magnify('horsejaw'); await magnify('fern'); }],
     ['Fossil lab', () => pause('Lab work done!', 'Your journal is full of notes. Next, use them to prove what Kansas was like.', 'Write my reports')],
     ...ORDER.map(l => ['Reports', async () => { const L = LAYERS[l]; await claimScene({ ids: L.ids, truth: L.truth, home: L.bg, scene: l === 'low' ? 'swamp' : null, ask: `These three fossils came from the ${low(L.name)}. What habitat was this?` }); await buildCase(l); }]),
     ['Team talk', disagree], ['Timeline', timeline]
   ];
-  return async function run(from) {
+  async function run(from) {
     preload(['kwall', 'kwallwide', 'k_top', 'k_mid', 'k_low', 'lab', 'swamp', 'jacket'].map(n => `art/${n}.webp`));
     const k = K(); if (from != null) k.step = Math.min(steps.length - 1, Math.max(0, from)); if (k.step >= steps.length) { state().k = null; K(); }
     while (K().step < steps.length) { const i = K().step; clear(); cover.replaceChildren(); sub(`Kansas, part ${i + 1} of ${steps.length}: ${steps[i][0].toLowerCase()}`); G.reseed(40 + i); if (await steps[i][1]() === 'stop') { K().step = i + 1; save(); return 'stop'; } K().step = i + 1; save(); }
-  };
+  }
+  run.kit = { use: n => { slot = n; }, K, ask, low, spotsFor, mapLayer, puzzle, buildCase, pause };
+  return run;
 };

@@ -40,6 +40,11 @@ const FOSSILS = {
   mammoth: { name: 'Huge flat tooth', look: ['Bigger than your hand', 'Long ridges across the top'], live: 'mammoth', kind: 'graze' },
   bark: { name: 'Bark print', look: ['A pattern of small diamonds', 'From the trunk of a tree'], live: 'scaletree', kind: 'tree' },
   kstump: { name: 'Stone tree stump', look: ['A thick trunk', 'Roots spread out at the bottom'], live: 'scaletree', kind: 'tree', pic: 'stump' },
+  tusk: { name: 'Long curved tusk', look: ['Curved and very long', 'Smooth, with cracks'], live: 'mammoth', kind: 'graze' },
+  legbone: { name: 'Huge leg bone', look: ['Thick and heavy', 'Longer than your arm'], live: 'mammoth', kind: 'graze' },
+  ammonite: { name: 'Coiled shell', look: ['Winds around in a spiral', 'Ridges all the way around'], live: 'ammonite', kind: 'shell' },
+  baculite: { name: 'Long straight shell', look: ['Shaped like a long cone', 'Wide at one end, thin at the other'], live: 'baculite', kind: 'shell' },
+  palm: { name: 'Fan-shaped leaf print', look: ['Wider than a dinner plate', 'Folds spread out like a fan'], live: 'palmtree', kind: 'plant' },
   // mystery fossils
   seastar: { name: 'Star-shaped animal', look: ['Five arms', 'No bones or legs'] },
   coral: { name: 'Branching coral', look: ['Branches covered in tiny holes', 'Hard like stone'] },
@@ -52,7 +57,7 @@ const FOSSILS = {
 };
 
 // How wide each fossil is in a dig, so their sizes make sense next to each other (% of the screen).
-const DIGW = { shark: 8, clam: 8.5, leaf: 8.5, fern: 9, hoof: 9.5, mammoth: 10.5, fish: 12, bark: 12, horsejaw: 12.4, wood: 12.4, kstump: 12.4 };
+const DIGW = { tusk: 12.6, legbone: 12.2, shark: 8, clam: 8.5, leaf: 8.5, fern: 9, hoof: 9.5, mammoth: 10.5, fish: 12, bark: 12, horsejaw: 12.4, wood: 12.4, kstump: 12.4 };
 
 const GROUPS = {
   ocean: ['fish', 'shark', 'clam'],
@@ -77,6 +82,12 @@ const MYSTERY_HINT = {
 
 // What happens when a living thing is put in a habitat that does not fit.
 const WRONG = {
+  shell: {
+    forest: 'They are stranded on the forest floor. Animals like these need deep, salty water.',
+    grassland: 'They are stuck in the grass. They cannot swim or breathe out here.',
+    desert: 'They are drying out on the hot sand. They cannot swim or breathe.',
+    polar: 'They are lying on frozen ground, with no water to swim in.'
+  },
   swim: {
     forest: 'There is no deep water here. With fins and no legs, they cannot get anywhere.',
     grassland: 'They are stuck in the grass. Fins do not work on dry land.',
@@ -161,12 +172,13 @@ const REAL = {
     'Scientists really did find alligator and turtle fossils on Ellesmere Island in the Arctic.',
     'Stone tree stumps still stand there, right where the trees grew about 50 million years ago.',
     'Kansas really was a swampy forest, then an ocean. Much later, mammoths and horses lived there.',
+    'Northern Colorado was really an ocean, then a warm forest. Mammoths were found near Milliken after a flood in 1932.',
     'Arizona has a real place full of stone logs. It is called Petrified Forest National Park.',
     'Scientists really follow broken bits uphill, map each fossil, and wrap big ones in plaster.',
     'They need permission to dig. If you find a fossil in a park, leave it there and tell a ranger.'
   ],
   made: [
-    'Base Camp and your team are part of our story.',
+    'Base Camp, Sam, and the long rock core are part of our story.',
     'The pictures and films were made on a computer. They show our best idea of how it looked.',
     'The mountains and river match in our "then" and "now" pictures. Real land changes much more in 50 million years.',
     'The model quarry was pretend, and so is our Kansas wall. The three real layers are in different parts of the state.'

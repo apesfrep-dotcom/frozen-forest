@@ -8,9 +8,9 @@ const REDUCED = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- saving ---------- */
 const KEY = 'frozen-forest-dig-1';
-const fresh = () => ({ task: 0, words: [], finds: [], bonus: {}, done: false, voice: false, seed: Math.floor(Math.random() * 1e9) });
+const fresh = () => ({ task: 0, words: [], finds: [], bonus: {}, done: false, voice: false, seed: Math.floor(Math.random() * 1e9), order: [], v: 2 });
 let S = fresh();
-try { const raw = JSON.parse(localStorage.getItem(KEY)); if (raw && Array.isArray(raw.words)) S = Object.assign(fresh(), raw); } catch (e) {}
+try { const raw = JSON.parse(localStorage.getItem(KEY)); if (raw && Array.isArray(raw.words)) { if (!raw.v) { raw.order = raw.task >= 5 ? [3, 5, 4] : raw.task >= 3 ? [3] : []; if (raw.task >= 5) raw.task++; } S = Object.assign(fresh(), raw, { v: 2 }); } } catch (e) {} // older saves had no Colorado and no choice of digs
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ---------- shuffling: same child, same puzzle until they replay ---------- */
@@ -100,7 +100,7 @@ requestAnimationFrame(drawFx);
 const TASKS = [
   ['First Look', 'Ellesmere Island, the Arctic'], ['See It or Claim It?', 'Ellesmere Island, the Arctic'],
   ['Practice Dig', 'The model quarry'], ['Kansas Expedition', 'Kansas, United States'],
-  ['The Arizona Dig', 'Arizona, United States'], ['Mystery Fossils', 'The model quarry'],
+  ['The Home Dig', 'Northern Colorado'], ['The Arizona Dig', 'Arizona, United States'], ['Mystery Fossils', 'The model quarry'],
   ['Back to the Arctic', 'Ellesmere Island, the Arctic']
 ];
 function clear() { work.replaceChildren(); props.replaceChildren(); props.className = ''; }
@@ -273,9 +273,9 @@ async function jacket(id, label, wrongLabel, home = 'quarry') {
 const busyCard = async () => { while (work.querySelector('.find')) await wait(150); };
 
 /* ---------- the claim scene: the world shows whatever you claim ---------- */
-const SIZE = { alligator: 37, turtle: 12, fern: 17, scaletree: 15, leafy: 24, conifer: 23, fish: 19, shark: 33, clam: 9, horse: 22, mammoth: 31 };
+const SIZE = { ammonite: 18, baculite: 24, palmtree: 22, alligator: 37, turtle: 12, fern: 17, scaletree: 15, leafy: 24, conifer: 23, fish: 19, shark: 33, clam: 9, horse: 22, mammoth: 31 };
 const PLACE = [[27, 76], [57, 71], [81, 78]];
-const SWIM = { fish: [29, 50], shark: [62, 40], clam: [77, 77] };
+const SWIM = { ammonite: [32, 52], baculite: [63, 36], fish: [29, 50], shark: [62, 40], clam: [77, 77] };
 function livingScene(ids, hab, right) {
   props.replaceChildren(); props.className = 'in-' + hab;
   const seen = new Set(), things = [];
@@ -287,18 +287,18 @@ function livingScene(ids, hab, right) {
   things.forEach((f, i) => {
     let [x, y] = solo[i], w = SIZE[f.live], act = 'breathe';
     if (plant(f)) act = hab === 'forest' || hab === 'grassland' ? 'sway' : hab === 'ocean' ? 'float' : 'wilt';
-    else if (f.kind === 'swim') { if (hab === 'ocean') { [x, y] = SWIM[f.live]; act = 'swim'; } else { act = 'flop'; } }
+    else if (f.kind === 'swim' || f.kind === 'shell') { if (hab === 'ocean') { [x, y] = SWIM[f.live]; act = 'swim'; } else { act = 'flop'; } }
     else if (f.kind === 'clam') { if (hab === 'ocean') [x, y] = SWIM.clam; act = ''; }
     else if (hab === 'ocean') { act = 'float'; y -= 10; }
     else if (hab === 'polar') act = 'shiver';
     if (f.live === 'leafy' && hab === 'forest') { x = 14; y = 63; }
-    const d = el('div', 'live ' + act + (['conifer', 'leafy', 'scaletree'].includes(f.live) ? ' trunk' : ''), `<i><img src="${liveSrc(f.live)}" alt="${{ leafy: 'leafy tree', scaletree: 'scale tree' }[f.live] || f.live}"></i>`);
+    const d = el('div', 'live ' + act + (['conifer', 'leafy', 'scaletree', 'palmtree'].includes(f.live) ? ' trunk' : ''), `<i><img src="${liveSrc(f.live)}" alt="${{ palmtree: 'palm tree', leafy: 'leafy tree', scaletree: 'scale tree' }[f.live] || f.live}"></i>`);
     d.style.cssText = `left:${x}%;top:${y}%;width:${w}%;animation-delay:${.5 + i * .18}s`; props.append(d);
   });
 }
-const leadKind = ids => { const k = ids.map(i => FOSSILS[i].kind); return k.includes('swim') ? 'swim' : k.includes('gator') ? 'gator' : k.includes('graze') ? 'graze' : 'tree'; };
+const leadKind = ids => { const k = ids.map(i => FOSSILS[i].kind); return k.includes('shell') ? 'shell' : k.includes('swim') ? 'swim' : k.includes('gator') ? 'gator' : k.includes('graze') ? 'graze' : 'tree'; };
 
-async function claimScene({ ids, truth, home, key = truth, ask, title, scene }) {
+async function claimScene({ ids, truth, home, key = truth, ask, title, scene, right }) {
   const off = new Set(); let tries = 0;
   const order = shuffle(Object.keys(HABITATS));
   for (;;) {
@@ -312,7 +312,7 @@ async function claimScene({ ids, truth, home, key = truth, ask, title, scene }) 
     clear(); bg(pick === truth && scene ? scene : pick); setFx(HABITATS[pick].fx); if (pick !== truth || !scene) livingScene(ids, pick, pick === truth);
     work.append(el('div', 'banner', `${title || 'Your claim'}: ${HABITATS[pick].name.toLowerCase()}`));
     if (pick === truth) {
-      $('#radio').hidden = true; await wait(1100); sfx.win(); learn(pick); await say(RIGHT[key], 'Show my evidence'); return tries;
+      $('#radio').hidden = true; await wait(1100); sfx.win(); learn(pick); await say(right || RIGHT[key], 'Show my evidence'); return tries;
     }
     tries++; off.add(pick); $('#radio').hidden = true; await wait(1300); sfx.hmm();
     if (tries === 2) { const rest = order.filter(h => h !== truth && !off.has(h)); rest.slice(1).forEach(h => off.add(h)); }
@@ -394,31 +394,39 @@ function fieldCamera() {
   });
 }
 
-// Prospecting in Arizona: broken bits roll downhill, so follow them up to where they came from.
-const TRAIL = [[470, 1150], [900, 1060], [1290, 950], [1610, 830]], SOURCE = [1880, 700];
-function followTrail() {
+// Prospecting: broken bits roll downhill or wash down a river, so follow them back to where they came from.
+const ARIZONA = { src: 'desert', bit: 'wood', trail: [[470, 1150], [900, 1060], [1290, 950], [1610, 830]], source: [1880, 700], start: [560, 1060, 1.8], lost: ['Look at the sand for a small brown piece with wood lines in it.', 'Pieces roll downhill. Look a little higher up and to the right for the next one.', 'The pieces stop near the bottom of the rocks. Look for a lump that sparkles.'], first: 'A broken piece of stone wood! Rain washes pieces downhill. So which way should you look for the rest?', more: 'Another one. Keep following them up the slope.', all: 'The trail of pieces stops here! That means the rest is close. Tap the place they came from.', wait: 'Interesting lump! First mark all the loose pieces, so none of them get lost.', end: 'You found the source, just like a real fossil hunter. Time to dig.' };
+function followTrail(o = ARIZONA) {
+  const TRAIL = o.trail, SOURCE = o.source;
   return new Promise(async done => {
-    const wood = new Image(); wood.src = fossilSrc('wood'); try { await wood.decode(); } catch (e) {}
-    const bits = TRAIL.map((p, i) => { const c = el('canvas'); c.width = c.height = 120; const g = c.getContext('2d'), a = i * 1.7; g.translate(60, 60); g.rotate(a); g.beginPath(); [[-46, -14], [-18, -34], [30, -24], [48, 6], [14, 30], [-32, 22]].forEach(([x, y]) => g.lineTo(x * (.85 + (i % 3) * .1), y)); g.closePath(); g.clip(); const n = wood.naturalWidth || 560; g.drawImage(wood, n * (.02 + i * .05), n * .28, n * .4, n * .4, -60, -60, 120, 120); g.fillStyle = '#3a1f0c40'; g.fillRect(-60, -60, 120, 120); return c; });
+    const wood = new Image(); wood.src = fossilSrc(o.bit); try { await wood.decode(); } catch (e) {}
+    const bits = TRAIL.map((p, i) => { const c = el('canvas'); c.width = c.height = 120; const g = c.getContext('2d'), a = i * 1.7; g.translate(60, 60); g.rotate(a); g.beginPath(); [[-46, -14], [-18, -34], [30, -24], [48, 6], [14, 30], [-32, 22]].forEach(([x, y]) => g.lineTo(x * (.85 + (i % 3) * .1), y)); g.closePath(); g.clip(); const n = wood.naturalWidth || 560, m = wood.naturalHeight || 560, z = Math.min(n, m) * .4; g.drawImage(wood, n * (.02 + i * .05), m * .28, z, z, -60, -60, 120, 120); g.fillStyle = '#3a1f0c40'; g.fillRect(-60, -60, 120, 120); return c; });
     const got = new Set(); let ready = false;
-    steer({ src: 'desert', total: TRAIL.length + 1, word: 'Trail', start: [560, 1060, 1.8],
-      hint: () => say(ready ? 'The pieces stop near the bottom of the rocks. Look for a lump that sparkles.' : got.size ? 'Pieces roll downhill. Look a little higher up and to the right for the next one.' : 'Look at the sand for a small brown piece with wood lines in it.'),
+    steer({ src: o.src, total: TRAIL.length + 1, word: 'Trail', start: o.start,
+      hint: () => say(o.lost[ready ? 2 : got.size ? 1 : 0]),
       paint(g, t) {
-        TRAIL.forEach(([x, y], i) => { const s = 92 - i * 9; g.fillStyle = '#0007'; g.beginPath(); g.ellipse(x + 3, y + s * .2, s * .42, s * .14, 0, 0, 7); g.fill(); g.drawImage(bits[i], x - s / 2, y - s / 2 * .72, s, s * .72); if (got.has(i)) { g.strokeStyle = '#f2b33d'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, s * .62, 0, 7); g.stroke(); } });
-        const [x, y] = SOURCE; g.save(); g.translate(x, y); g.rotate(-.12); g.fillStyle = '#3a1d1070'; g.beginPath(); g.ellipse(-4, 15, 70, 10, 0, 0, 7); g.fill(); g.save(); g.beginPath(); g.moveTo(-62, 15); for (let q = 0; q <= 12; q++) { const a = Math.PI + q / 12 * Math.PI; g.lineTo(Math.cos(a) * (61 + (q % 3) * 2), 10 + Math.sin(a) * (44 + (q % 2) * 3)); } g.lineTo(62, 15); g.lineTo(34, 11); g.lineTo(8, 16); g.lineTo(-26, 12); g.closePath(); g.clip(); const n = wood.naturalWidth || 560; g.drawImage(wood, n * .06, n * .2, n * .88, n * .55, -66, -38, 132, 62); g.fillStyle = '#3a1f0c55'; g.fillRect(-70, -40, 140, 70); g.restore(); g.restore();
+        TRAIL.forEach(([x, y], i) => { const s = (92 - i * 9) * (o.size || 1); g.fillStyle = '#0007'; g.beginPath(); g.ellipse(x + 3, y + s * .2, s * .42, s * .14, 0, 0, 7); g.fill(); g.drawImage(bits[i], x - s / 2, y - s / 2 * .72, s, s * .72); if (got.has(i)) { g.strokeStyle = '#f2b33d'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, s * .62, 0, 7); g.stroke(); } });
+        const [x, y] = SOURCE; g.save(); g.translate(x, y); g.rotate(-.12); g.fillStyle = '#3a1d1070'; g.beginPath(); g.ellipse(-4, 15, 70, 10, 0, 0, 7); g.fill(); g.save(); g.beginPath(); g.moveTo(-62, 15); for (let q = 0; q <= 12; q++) { const a = Math.PI + q / 12 * Math.PI; g.lineTo(Math.cos(a) * (61 + (q % 3) * 2), 10 + Math.sin(a) * (44 + (q % 2) * 3)); } g.lineTo(62, 15); g.lineTo(34, 11); g.lineTo(8, 16); g.lineTo(-26, 12); g.closePath(); g.clip(); const n = wood.naturalWidth || 560, m = wood.naturalHeight || 560; g.drawImage(wood, n * .06, m * .2, n * .88, m * .55, -66, -38, 132, 62); g.fillStyle = '#3a1f0c55'; g.fillRect(-70, -40, 140, 70); g.restore(); g.restore();
         if (ready) { const k = .5 + .5 * Math.sin(t * 3.2); g.strokeStyle = `rgba(255,214,120,${.5 + k * .5})`; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 92 + k * 10, 0, 7); g.stroke(); }
       },
       tap(wx, wy, api) {
         const i = TRAIL.findIndex(([x, y]) => Math.hypot(wx - x, wy - y) < 90);
         if (i >= 0) { if (got.has(i)) { toast('You already marked that piece'); return true; } got.add(i); sfx.find(); api.found(got.size, ...TRAIL[i]); ready = got.size === TRAIL.length;
-          say(ready ? 'The trail of pieces stops here! That means the rest is close. Tap the place they came from.' : got.size === 1 ? 'A broken piece of stone wood! Rain washes pieces downhill. So which way should you look for the rest?' : 'Another one. Keep following them up the slope.'); return true; }
-        if (Math.hypot(wx - SOURCE[0], wy - SOURCE[1]) < 130) { if (!ready) { say('Interesting lump! First mark all the loose pieces, so none of them get lost.'); return true; } (async () => { api.busy = true; api.found(got.size + 1, ...SOURCE); sfx.win(); await api.glide(...SOURCE, 3.2); await say('You found the source, just like a real fossil hunter. Time to dig.', 'Get my tools'); done(); })(); return true; }
+          say(ready ? o.all : got.size === 1 ? o.first : o.more); return true; }
+        if (Math.hypot(wx - SOURCE[0], wy - SOURCE[1]) < 130) { if (!ready) { say(o.wait); return true; } (async () => { api.busy = true; api.found(got.size + 1, ...SOURCE); sfx.win(); await api.glide(...SOURCE, 3.2); await say(o.end, 'Get my tools'); done(); })(); return true; }
         return false;
       } });
   });
 }
 
-/* ---------- the seven story tasks ---------- */
+/* ---------- the long expeditions live in kansas.js and colorado.js ---------- */
+let usedStep = false;
+function expedition(make, n) {
+  const q = new URLSearchParams(location.search), from = !usedStep && +q.get('task') === n && +q.get('step'); usedStep = true;
+  return make({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, followTrail, fossilSrc, sheet, pressed, cover, learn, toast, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, speak, preload, reseed: seedFor, sub: t => { $('#hudSub').textContent = t; } })(from ? from - 1 : null);
+}
+
+/* ---------- the eight story tasks ---------- */
 const run = [
   async function firstLook() {
     bg('polar'); setFx('snow');
@@ -454,13 +462,11 @@ const run = [
       await dig('quarry', ids.map((id, k) => ({ id, x: (k ? 65 : 29) - DIGW[id] / 2, y: y + (12 - DIGW[id]) * 8 / 9, w: DIGW[id] })), [{ text: n ? 'Layer 2' : 'Layer 1', x: 3, y: y + 8 }]);
       learn('trait', 'habitat');
       await claimScene({ ids, truth: hab, home: 'quarry', ask: n ? 'Use the <b>traits</b> again. What was this <b>habitat</b> like?' : 'Look at each fossil’s <b>traits</b>. What <b>habitat</b> did these living things need? Make a claim, and we will see how it looks.' });
-      await evidence(hab, phrase(hab), ids); await say(n ? 'Two layers, two habitats, one place. You are ready for a real dig.' : 'That is how it works: a claim, then evidence.', n ? 'Go to Kansas' : 'Next layer');
+      await evidence(hab, phrase(hab), ids); await say(n ? 'Two layers, two habitats, one place. You are ready for a real dig.' : 'That is how it works: a claim, then evidence.', n ? 'Choose a dig' : 'Next layer');
     }
   },
-  async function kansas() {
-    const from = new URLSearchParams(location.search).get('step'), first = !kansas.used && from; kansas.used = true;
-    return kansasExpedition({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, fossilSrc, sheet, pressed, cover, learn, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, speak, preload, reseed: seedFor, sub: t => { $('#hudSub').textContent = t; } })(first ? first - 1 : null);
-  },
+  async function kansas() { return expedition(kansasExpedition, 4); },
+  async function colorado() { return expedition(coloradoExpedition, 5); },
   async function arizona() {
     bg('desert'); setFx('dust');
     await say('This is the Painted Desert in Arizona. It is hot, dry, and dusty. A hiker says the rocks here look like firewood.', 'Firewood?');
@@ -547,11 +553,18 @@ const BONUS = [
 function sheet(html) { cover.replaceChildren(); const s = el('div', 'sheet'), d = el('div', 'paper', html); s.append(d); cover.append(s); return d; }
 const pressed = (root, sel) => new Promise(r => root.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { sfx.tap(); r(b.dataset.go); })));
 
-async function camp() {
-  $('#radio').hidden = true; clear(); bg('grassland');
-  const d = sheet(`<h2>Halfway camp</h2><p>You have found ${S.words.length} words and ${S.finds.length} fossils. Your work is saved on this Chromebook, so this is a good place to stop for today.</p><p>Next time: a desert full of stone logs, and the truth about the Arctic.</p><div class="acts"><button class="go" data-go="on">Keep going</button><button class="quiet" data-go="stop">Stop for today</button></div>`);
-  speak('Halfway camp. Your work is saved. You can stop here, or keep going.');
-  const g = await pressed(d, '[data-go]'); cover.replaceChildren(); return g;
+// The middle three parts (3 Kansas, 4 Colorado, 5 Arizona) can be done in almost any order. S.order remembers the choice.
+const STATES = { wy: [[45, -111.05], [45, -104.05], [41, -104.05], [41, -111.05]], ut: [[42, -114.05], [42, -111.05], [41, -111.05], [41, -109.05], [37, -109.05], [37, -114.05]], nm: [[37, -109.05], [37, -103], [32, -103.06], [32, -106.62], [31.78, -106.53], [31.78, -108.2], [31.33, -108.2], [31.33, -109.05]], ne: [[43, -104.05], [43, -98.5], [42.5, -96.5], [41, -95.9], [40, -95.3], [40, -102.05], [41, -102.05], [41, -104.05]], ok: [[37, -103], [37, -94.43], [35.4, -94.43], [33.64, -94.48], [33.9, -97], [34.2, -99.2], [34.56, -100], [36.5, -100], [36.5, -103]], 4: [[41, -109.05], [41, -102.05], [37, -102.05], [37, -109.05]], 3: [[40, -102.05], [40, -95.3], [39.1, -94.61], [37, -94.62], [37, -102.05]], 5: [[37, -114.05], [37, -109.05], [31.33, -109.05], [31.33, -111.07], [32.49, -114.81], [32.72, -114.72], [34.3, -114.14], [35, -114.63], [36.1, -114.75], [36.2, -114.05]] };
+const DIGS = { 3: ['Kansas', 38.4, -98.4, 'grassland', 'One wall, three lost worlds'], 4: ['Colorado', 39.1, -105.6, 'river', 'You are the lead scientist'], 5: ['Arizona', 34.6, -111.7, 'desert', 'Stone logs in the desert'] };
+async function chooseDig() {
+  clear(); bg('quarry'); setFx(''); hud('Choose a Dig', 'United States', S.task); const X = lo => (lo + 117.5) / 26.5 * 1600, Y = la => (42.6 - la) / 12.2 * 900;
+  const shape = k => 'M' + STATES[k].map(([la, lo]) => `${X(lo).toFixed(0)} ${Y(la).toFixed(0)}`).join('L') + 'Z', been = S.order, open = k => k !== 4 || been.includes(3);
+  const box = el('div', 'cmap usa', `<svg viewBox="0 0 1600 900" aria-hidden="true"><rect width="1600" height="900" fill="#cfc7a4"/>${Object.keys(STATES).map(k => `<path d="${shape(k)}" fill="${been.includes(+k) ? '#9db58c' : DIGS[k] ? '#f0dfa8' : '#dcd5b6'}" stroke="#8a7f5f" stroke-width="${DIGS[k] ? 6 : 3}" stroke-linejoin="round"/>`).join('')}</svg>`); work.append(box);
+  say(been.length === 0 ? 'You are ready for real digs. You get to choose where to go first!' : been.length === 1 ? 'Your work is saved. Where do you want to dig next?' : 'One more dig, and then we go back to the Arctic.');
+  return new Promise(r => {
+    Object.keys(DIGS).map(Number).forEach(k => { const [n, la, lo, pic, line] = DIGS[k], done = been.includes(k), b = el('button', 'digcard' + (done ? ' done' : open(k) ? '' : ' shut'), `<img src="art/${pic}.webp" alt=""><b>${n}</b><span>${done ? 'Finished!' : open(k) ? line : 'Opens after Kansas'}</span>`); b.style.left = X(lo) / 16 + '%'; b.style.top = Y(la) / 9 + '%'; b.disabled = done; b.onclick = () => { if (!open(k)) { sfx.hmm(); say('You will compare Colorado with Kansas, so finish the Kansas dig first.'); return; } sfx.find(); r(k); }; box.append(b); });
+    if (been.length) { const q = el('button', 'quiet stopbtn', 'Stop for today'); q.onclick = () => { sfx.tap(); r('stop'); }; box.append(q); }
+  });
 }
 async function realPage() {
   $('#radio').hidden = true; clear(); bg('forest'); setFx('motes');
@@ -578,25 +591,27 @@ function openJournal() {
   j.innerHTML = `<header><h2>Field journal</h2><button class="quiet" id="jPrint">Print</button><button class="go" id="jClose">Close</button></header><div class="words"></div>${S.finds.length ? '<h3>Fossils you logged</h3><div class="notes"></div>' : ''}`;
   Object.keys(WORDS).forEach(id => { const [w, d] = WORDS[id], has = S.words.includes(id), b = el('button', 'w' + (has ? '' : ' no'), has ? `<b>${w}</b>${d}` : '<b>?</b>Not found yet'); if (has) b.onclick = () => speak(`${w}. ${d}`, true); else b.disabled = true; j.querySelector('.words').append(b); });
   if (S.finds.length) S.finds.forEach(id => j.querySelector('.notes').append(el('figure', '', `<img src="${fossilSrc(id)}" alt=""><figcaption>${FOSSILS[id].name}</figcaption>`)));
-  const reps = kansasReports(); if (reps.length) { j.append(el('h3', '', 'My Kansas reports')); reps.forEach(r => j.append(el('div', 'rep', `<b>I claim the ${r.layer} was once ${r.was}.</b> My evidence: ${r.ev.map(low1).join(', and ')}. This fits because ${low1(r.why)}.`))); }
+  REPORTS.forEach(([place, slot, rows]) => { const reps = reportsFor(slot, rows); if (!reps.length) return; j.append(el('h3', '', `My ${place} reports`)); reps.forEach(r => j.append(el('div', 'rep', `<b>I claim the ${r.layer} was once ${r.was}.</b> My evidence: ${r.ev.map(low1).join(', and ')}. This fits because ${low1(r.why)}.`))); if (S[slot].own) j.append(el('div', 'rep', `<b>In my own words:</b> Northern Colorado was not always a grassland. I know because ${safe(S[slot].own)}`)); });
   j.querySelector('#jClose').onclick = () => j.close(); j.querySelector('#jPrint').onclick = printJournal; j.showModal();
 }
 $('#btnJournal').onclick = () => { sfx.tap(); openJournal(); };
 const low1 = t => t.charAt(0).toLowerCase() + t.slice(1);
-const kansasReports = () => [['low', 'bottom layer', 'a forest'], ['mid', 'middle layer', 'an ocean'], ['top', 'top layer', 'a grassland']].filter(q => S.k && S.k.claims && S.k.claims[q[0]]).map(q => ({ layer: q[1], was: q[2], ...S.k.claims[q[0]] }));
+const safe = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const REPORTS = [['Kansas', 'k', [['low', 'bottom layer', 'a forest'], ['mid', 'middle layer', 'an ocean'], ['top', 'top layer', 'a grassland']]], ['Colorado', 'c', [['sea', 'shale near Loveland', 'an ocean'], ['road', 'road cut near Brighton', 'a forest'], ['river', 'riverbank near Milliken', 'a grassland']]]];
+const reportsFor = (slot, rows) => rows.filter(q => S[slot] && S[slot].claims && S[slot].claims[q[0]]).map(q => ({ layer: q[1], was: q[2], ...S[slot].claims[q[0]] }));
 function printJournal() {
   const lines = n => '<div class="line"></div>'.repeat(n);
   $('#print').innerHTML = `<h1>Mystery in the Ice: Field Journal</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><table><tr><th>Word</th><th>What it means</th><th class="draw">Draw it or use it</th></tr>${Object.values(WORDS).map(([w, d]) => `<tr><td><b>${w}</b></td><td>${d}</td><td></td></tr>`).join('')}</table><div class="brk"></div><h1>My report</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><h2>My claim: What was Ellesmere Island like long ago?</h2>${lines(3)}<h2>My evidence: Which fossils help show this?</h2>${lines(6)}<h2>How the evidence fits my claim</h2>${lines(6)}`;
-  const reps = kansasReports(); if (reps.length) $('#print').insertAdjacentHTML('beforeend', `<div class="brk"></div><h1>My Kansas reports</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div>${reps.map(r => `<h2>The ${r.layer}</h2><p><b>My claim:</b> This layer was once ${r.was}.</p><p><b>My evidence:</b> ${r.ev.join('. ')}.</p><p><b>It fits because:</b> ${low1(r.why)}.</p>`).join('')}<h2>How did Kansas change? Draw all three habitats in order, oldest first.</h2><table class="three"><tr><td></td><td></td><td></td></tr></table>`);
+  REPORTS.forEach(([place, slot, rows]) => { const reps = reportsFor(slot, rows); if (reps.length) $('#print').insertAdjacentHTML('beforeend', `<div class="brk"></div><h1>My ${place} reports</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div>${reps.map(r => `<h2>The ${r.layer}</h2><p><b>My claim:</b> This ${slot === 'k' ? 'layer' : 'place'} was once ${r.was}.</p><p><b>My evidence:</b> ${r.ev.join('. ')}.</p><p><b>It fits because:</b> ${low1(r.why)}.</p>`).join('')}${slot === 'c' ? `<h2>In my own words</h2><p>Northern Colorado was not always a grassland. I know because ${S.c.own ? safe(S.c.own) : ''}</p>${S.c.own ? '' : lines(3)}` : ''}<h2>How did ${place} change? Draw all three habitats in order, oldest first.</h2><table class="three"><tr><td></td><td></td><td></td></tr></table>`); });
   window.print();
 }
 
 /* ---------- running the game ---------- */
 async function play(from) {
   for (let n = from; n < run.length; n++) {
-    S.task = n; save(); clear(); cover.replaceChildren(); seedFor(n + 1);
-    if (n === 4 && from !== 4) { if (await camp() === 'stop') return title(); }
-    hud(TASKS[n][0], TASKS[n][1], n); if (await run[n]() === 'stop') return title();
+    S.task = n; save(); clear(); cover.replaceChildren(); let k = n;
+    if (n >= 3 && n <= 5) { if (!S.order[n - 3]) { const pick = await chooseDig(); if (pick === 'stop') return title(); S.order[n - 3] = pick; save(); } k = S.order[n - 3]; clear(); }
+    seedFor(k + 1); hud(TASKS[k][0], TASKS[k][1], n); if (await run[k]() === 'stop') return title();
   }
   S.task = run.length; save(); await realPage(); await finish();
 }
@@ -613,8 +628,8 @@ async function title() {
 
 preload(['polar', 'forest', 'quarry', 'ocean', 'grassland', 'desert', 'field', 'ground'].map(n => `art/${n}.webp`));
 preload(Object.keys(FOSSILS).map(fossilSrc)); preload(Object.keys(SIZE).map(liveSrc));
-// Teachers: add ?task=1 to ?task=7 to the address to open any part, or ?task=end for the last page.
-// Inside Kansas, add &step=1 to &step=15 as well (example: ?task=4&step=6 opens the lab).
+// Teachers: add ?task=1 to ?task=8 to the address to open any part (4 Kansas, 5 Colorado, 6 Arizona), or ?task=end for the last page.
+// Inside Kansas, add &step=1 to &step=15 as well (example: ?task=4&step=6 opens the lab). Colorado is ?task=5 with &step=1 to &step=12.
 const jump = new URLSearchParams(location.search).get('task');
-if (jump === 'end') { S.done = true; S.task = run.length; finish(); } else if (jump >= 1 && jump <= 7) play(+jump - 1); else title();
+if (jump === 'end') { S.done = true; S.task = run.length; finish(); } else if (jump >= 1 && jump <= 8) { if (jump > 3) S.order = [3, 4, 5]; play(+jump - 1); } else title();
 })();
