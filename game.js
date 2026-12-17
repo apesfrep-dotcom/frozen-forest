@@ -481,7 +481,7 @@ function openJournal() {
 $('#btnJournal').onclick = () => { sfx.tap(); openJournal(); };
 function printJournal() {
   const lines = n => '<div class="line"></div>'.repeat(n);
-  $('#print').innerHTML = `<h1>The Frozen Forest: Field Journal</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><table><tr><th>Word</th><th>What it means</th><th class="draw">Draw it or use it</th></tr>${Object.values(WORDS).map(([w, d]) => `<tr><td><b>${w}</b></td><td>${d}</td><td></td></tr>`).join('')}</table><div class="brk"></div><h1>My report</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><h2>My claim: What was Ellesmere Island like long ago?</h2>${lines(3)}<h2>My evidence: Which fossils help show this?</h2>${lines(6)}<h2>How the evidence fits my claim</h2>${lines(6)}`;
+  $('#print').innerHTML = `<h1>Mystery in the Ice: Field Journal</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><table><tr><th>Word</th><th>What it means</th><th class="draw">Draw it or use it</th></tr>${Object.values(WORDS).map(([w, d]) => `<tr><td><b>${w}</b></td><td>${d}</td><td></td></tr>`).join('')}</table><div class="brk"></div><h1>My report</h1><div class="name"><span>Name ______________________________</span><span>Date ______________</span></div><h2>My claim: What was Ellesmere Island like long ago?</h2>${lines(3)}<h2>My evidence: Which fossils help show this?</h2>${lines(6)}<h2>How the evidence fits my claim</h2>${lines(6)}`;
   window.print();
 }
 
@@ -497,7 +497,7 @@ async function play(from) {
 async function title() {
   clear(); $('#hud').hidden = true; $('#radio').hidden = true; bg('polar'); setFx('snow'); spoken = '';
   const going = S.task > 0 && !S.done;
-  cover.replaceChildren(); const t = el('div', 'title', `<h1>The Frozen Forest</h1><p class="sub">Chapter 1: The Dig. Something is buried in the Arctic ice, and it should not be there.</p><div class="acts">${S.done ? '<button class="go" data-go="end">Back to my dig</button>' : going ? `<button class="go" data-go="on">Keep digging</button>` : '<button class="go" data-go="new">Start the dig</button>'}${going ? '<button class="quiet" data-go="new">Start over</button>' : ''}<button class="quiet" id="tVoice"></button></div>`);
+  cover.replaceChildren(); const t = el('div', 'title', `<h1>Mystery in the Ice</h1><p class="sub">Chapter 1: The Dig. Strange things are turning up in the frozen Arctic, and they should not be there.</p><div class="acts">${S.done ? '<button class="go" data-go="end">Back to my dig</button>' : going ? `<button class="go" data-go="on">Keep digging</button>` : '<button class="go" data-go="new">Start the dig</button>'}${going ? '<button class="quiet" data-go="new">Start over</button>' : ''}<button class="quiet" id="tVoice"></button></div>`);
   cover.append(t); const tv = t.querySelector('#tVoice'), show = () => { tv.textContent = S.voice ? 'Read to me: on' : 'Read to me: off'; tv.setAttribute('aria-pressed', S.voice); }; show(); tv.onclick = () => { S.voice = !S.voice; save(); show(); if (S.voice) speak('I will read to you.'); };
   const g = await pressed(t, '[data-go]'); ac();
   if (g === 'end') { cover.replaceChildren(); return finish(); }

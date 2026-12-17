@@ -1,4 +1,4 @@
-# The Frozen Forest
+# Mystery in the Ice
 
 A fossil mystery game for Grade 3 (NGSS 3-LS4-1). Chapter 1: The Dig.
 
