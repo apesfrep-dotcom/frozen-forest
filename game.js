@@ -212,11 +212,11 @@ const SWIM = { fish: [29, 50], shark: [62, 40], clam: [77, 77] };
 function livingScene(ids, hab, right) {
   props.replaceChildren(); props.className = 'in-' + hab;
   const seen = new Set(), things = [];
-  ids.forEach(id => { const f = FOSSILS[id]; if (!seen.has(f.live)) { seen.add(f.live); things.push(f); } });
+  ids.forEach(id => { const f = FOSSILS[id]; if (!seen.has(f.live)) { seen.add(f.live); if (!(hab === 'forest' && f.live === 'conifer')) things.push(f); } }); // the forest picture already has tall trees
   // plants stand at the back, animals in front
   const plant = f => f.kind === 'plant' || f.kind === 'tree';
   things.sort((a, b) => plant(b) - plant(a));
-  const solo = things.length === 2 ? [[31, 73], [67, 76]] : things.length === 4 ? [[14, 69], [87, 70], [43, 79], [68, 80]] : PLACE;
+  const solo = things.length === 1 ? [[60, 78]] : things.length === 2 ? [[31, 73], [67, 76]] : things.length === 4 ? [[14, 69], [87, 70], [43, 79], [68, 80]] : PLACE;
   things.forEach((f, i) => {
     let [x, y] = solo[i], w = SIZE[f.live], act = 'breathe';
     if (plant(f)) act = hab === 'forest' || hab === 'grassland' ? 'sway' : hab === 'ocean' ? 'float' : 'wilt';
@@ -224,8 +224,8 @@ function livingScene(ids, hab, right) {
     else if (f.kind === 'clam') { if (hab === 'ocean') [x, y] = SWIM.clam; act = ''; }
     else if (hab === 'ocean') { act = 'float'; y -= 10; }
     else if (hab === 'polar') act = 'shiver';
-    if (f.live === 'conifer' && right) w = 27;
-    const d = el('div', 'live ' + act, `<i><img src="${liveSrc(f.live)}" alt="${f.live === 'leafy' ? 'leafy tree' : f.live}"></i>`);
+    if (f.live === 'leafy' && hab === 'forest') { x = 14; y = 63; }
+    const d = el('div', 'live ' + act + (f.live === 'conifer' || f.live === 'leafy' ? ' trunk' : ''), `<i><img src="${liveSrc(f.live)}" alt="${f.live === 'leafy' ? 'leafy tree' : f.live}"></i>`);
     d.style.cssText = `left:${x}%;top:${y}%;width:${w}%;animation-delay:${.5 + i * .18}s`; props.append(d);
   });
 }

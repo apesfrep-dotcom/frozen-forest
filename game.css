@@ -50,6 +50,10 @@ p{margin:0}
 .live{position:absolute;transform:translate(-50%,-100%);transform-origin:50% 100%;opacity:0;animation:arrive .8s .5s forwards}
 .live img{display:block;width:100%}
 .live i{display:block}
+/* soft shadow so animals and plants sit on the ground */
+.live::before{content:"";position:absolute;left:3%;right:3%;bottom:-2.5%;height:9%;background:radial-gradient(closest-side,#000000a8,#00000000);z-index:-1}
+.live.trunk::before{left:22%;right:22%;bottom:-1.5%;height:5%}
+.live.swim::before,.live.float::before{display:none}
 @keyframes arrive{to{opacity:1}}
 .in-ocean .live img{filter:hue-rotate(8deg) saturate(.75) brightness(.92) contrast(.92)}
 .in-polar .live img{filter:saturate(.62) brightness(.86) contrast(.95)}
