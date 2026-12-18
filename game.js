@@ -44,20 +44,37 @@ const sfx = {
 };
 
 /* ---------- read aloud (stand-in voice until recorded clips are made) ---------- */
-let spoken = '';
+let spoken = '', talkEnd = null;
+// How long a line takes to read aloud, used for the progress bar and as a backup if the voice never says it is done.
+const talkTime = text => 600 + text.replace(/<[^>]+>/g, '').split(/\s+/).length * 430;
 function speak(text, force) {
-  spoken = text;
+  spoken = text; const was = talkEnd; talkEnd = null; if (was) was();
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   if (!force && !S.voice) return;
   const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, ''));
+  u.onend = u.onerror = () => { if (talkEnd && talkEnd.u === u) { const f = talkEnd; talkEnd = null; f(); } };
+  const done = () => {}; done.u = u; talkEnd = done;
   u.rate = .93; u.lang = 'en-US';
   const vs = speechSynthesis.getVoices().filter(v => /^en(-|_)US/i.test(v.lang));
   const v = vs.find(v => /natural|google us/i.test(v.name)) || vs[0]; if (v) u.voice = v;
-  speechSynthesis.speak(u);
+  try { speechSynthesis.speak(u); } catch (e) { talkEnd = null; }
 }
 $('#btnSpeak').onclick = () => speak(spoken, true);
-$('#btnVoice').onclick = () => { S.voice = !S.voice; save(); showVoice(); if (S.voice) speak(spoken); else if (window.speechSynthesis) speechSynthesis.cancel(); };
+$('#btnVoice').onclick = () => { S.voice = !S.voice; save(); showVoice(); if (S.voice) speak(spoken); else { if (window.speechSynthesis) speechSynthesis.cancel(); const f = talkEnd; talkEnd = null; if (f) f(); } };
+// While Base Camp is reading a line aloud, its button stays locked until the line is done.
+// Teachers can add ?fast=1 to the address to turn the lock off.
+const FAST = new URLSearchParams(location.search).has('fast');
+function lockWhileTalking(btn, text) {
+  if (FAST || !S.voice || !('speechSynthesis' in window) || !talkEnd) return;
+  const ms = talkTime(text), u = talkEnd.u; let open = false;
+  btn.classList.add('wait'); btn.style.setProperty('--talk', ms + 'ms'); btn.setAttribute('aria-disabled', 'true');
+  const unlock = () => { if (open) return; open = true; clearTimeout(t); btn.classList.remove('wait'); btn.removeAttribute('aria-disabled'); };
+  const t = setTimeout(unlock, ms * 1.5 + 1500);
+  const prev = talkEnd, f = () => { unlock(); prev(); }; f.u = u; talkEnd = f;
+}
+const locked = b => b.classList.contains('wait');
+function nudgeLocked(b) { if (!REDUCED) b.animate([{ transform: 'none' }, { transform: 'translateX(-.25em)' }, { transform: 'translateX(.25em)' }, { transform: 'none' }], 260); }
 const showVoice = () => { $('#btnVoice').setAttribute('aria-pressed', S.voice); $('#btnVoice').textContent = S.voice ? 'Reading on' : 'Read to me'; };
 
 /* ---------- pictures ---------- */
@@ -103,9 +120,14 @@ const TASKS = [
   ['The Home Dig', 'Northern Colorado'], ['The Arizona Dig', 'Arizona, United States'], ['Mystery Fossils', 'The model quarry'],
   ['Back to the Arctic', 'Ellesmere Island, the Arctic']
 ];
+// A small pin in the title bar that reminds kids where they are. Empty text hides it.
+let placeText = '';
+const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>';
+function setSub(t) { const e = $('#hudSub'); e.dataset.t = t; if (!placeText) { e.className = ''; e.textContent = t; return; } const part = (t.match(/part \d+ of \d+/) || [''])[0]; e.className = 'here'; e.innerHTML = `${PIN}<b>${placeText}</b>`; }
+function place(t) { placeText = t || ''; setSub($('#hudSub').dataset.t || $('#hudSub').textContent); }
 function clear() { work.replaceChildren(); props.replaceChildren(); props.className = ''; }
 function hud(title, sub, n) {
-  $('#hud').hidden = false; $('#hudTitle').textContent = title; $('#hudSub').textContent = sub;
+  $('#hud').hidden = false; $('#hudTitle').textContent = title; setSub(sub);
   $('#pips').replaceChildren(...TASKS.map((t, i) => { const li = el('li', n == null ? (i < S.task ? 'done' : '') : i < n ? 'done' : i === n ? 'now' : ''); li.setAttribute('aria-label', t[0]); return li; }));
   $('#jcount').textContent = S.words.length; showVoice();
 }
@@ -115,8 +137,8 @@ function say(text, label, who = 'Base Camp') {
   $('#radio').hidden = false; $('#radio p>b').textContent = who; $('#radioText').innerHTML = ' ' + text; speak(text); sfx.radio();
   const b = $('#btnNext'); b.hidden = !label; pending = null;
   if (!label) return Promise.resolve();
-  b.textContent = label;
-  return new Promise(r => { pending = r; b.onclick = () => { if (pending !== r) return; pending = null; sfx.tap(); b.hidden = true; r(); }; });
+  b.textContent = label; b.classList.remove('wait'); lockWhileTalking(b, text);
+  return new Promise(r => { pending = r; b.onclick = () => { if (pending !== r) return; if (locked(b)) { nudgeLocked(b); return; } pending = null; sfx.tap(); b.hidden = true; r(); }; });
 }
 let toastT;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -162,8 +184,8 @@ function showFind(id, label = 'Add to journal', word) {
   const f = FOSSILS[id]; sfx.find(); logFind(id);
   const card = el('div', 'find paper', `<div class="pic"><img src="${fossilSrc(id)}" alt="${f.name}"></div><div><h2>${f.name}</h2><small>What you can observe:</small><ul>${f.look.map(x => `<li>${x}</li>`).join('')}</ul></div>`);
   const b = el('button', 'go', label); card.lastChild.append(b); work.append(card);
-  if (S.voice) speak(`${f.name}. ${f.look.join('. ')}.`);
-  return new Promise(r => { b.onclick = () => { sfx.tap(); card.remove(); r(); }; b.focus({ preventScroll: true }); });
+  if (S.voice) { speak(`${f.name}. ${f.look.join('. ')}.`); lockWhileTalking(b, spoken); }
+  return new Promise(r => { b.onclick = () => { if (locked(b)) return nudgeLocked(b); sfx.tap(); card.remove(); r(); }; b.focus({ preventScroll: true }); });
 }
 function peek(id) { const f = FOSSILS[id]; return showFind(id, 'Got it'); }
 
@@ -441,7 +463,7 @@ function followTrail(o = ARIZONA) {
 let usedStep = false;
 function expedition(make, n) {
   const q = new URLSearchParams(location.search), from = !usedStep && +q.get('task') === n && +q.get('step'); usedStep = true;
-  return make({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, followTrail, fossilSrc, sheet, pressed, cover, learn, toast, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, coach, speak, preload, reseed: seedFor, sub: t => { $('#hudSub').textContent = t; } })(from ? from - 1 : null);
+  return make({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, followTrail, fossilSrc, sheet, pressed, cover, learn, toast, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, coach, place, speak, preload, reseed: seedFor, sub: setSub })(from ? from - 1 : null);
 }
 
 /* ---------- the eight story tasks ---------- */
@@ -569,7 +591,7 @@ const BONUS = [
 
 /* ---------- menus ---------- */
 function sheet(html) { cover.replaceChildren(); const s = el('div', 'sheet'), d = el('div', 'paper', html); s.append(d); cover.append(s); return d; }
-const pressed = (root, sel) => new Promise(r => root.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { sfx.tap(); r(b.dataset.go); })));
+const pressed = (root, sel) => new Promise(r => root.querySelectorAll(sel).forEach(b => { if (b.classList.contains('go')) lockWhileTalking(b, spoken); b.addEventListener('click', () => { if (locked(b)) return nudgeLocked(b); sfx.tap(); r(b.dataset.go); }); }));
 
 // The middle three parts (3 Kansas, 4 Colorado, 5 Arizona) can be done in almost any order. S.order remembers the choice.
 const STATES = { wy: [[45, -111.05], [45, -104.05], [41, -104.05], [41, -111.05]], ut: [[42, -114.05], [42, -111.05], [41, -111.05], [41, -109.05], [37, -109.05], [37, -114.05]], nm: [[37, -109.05], [37, -103], [32, -103.06], [32, -106.62], [31.78, -106.53], [31.78, -108.2], [31.33, -108.2], [31.33, -109.05]], ne: [[43, -104.05], [43, -98.5], [42.5, -96.5], [41, -95.9], [40, -95.3], [40, -102.05], [41, -102.05], [41, -104.05]], ok: [[37, -103], [37, -94.43], [35.4, -94.43], [33.64, -94.48], [33.9, -97], [34.2, -99.2], [34.56, -100], [36.5, -100], [36.5, -103]], 4: [[41, -109.05], [41, -102.05], [37, -102.05], [37, -109.05]], 3: [[40, -102.05], [40, -95.3], [39.1, -94.61], [37, -94.62], [37, -102.05]], 5: [[37, -114.05], [37, -109.05], [31.33, -109.05], [31.33, -111.07], [32.49, -114.81], [32.72, -114.72], [34.3, -114.14], [35, -114.63], [36.1, -114.75], [36.2, -114.05]] };
@@ -629,11 +651,12 @@ async function play(from) {
   for (let n = from; n < run.length; n++) {
     S.task = n; save(); clear(); cover.replaceChildren(); let k = n;
     if (n >= 3 && n <= 5) { if (!S.order[n - 3]) { const pick = await chooseDig(); if (pick === 'stop') return title(); S.order[n - 3] = pick; save(); } k = S.order[n - 3]; clear(); }
-    seedFor(k + 1); hud(TASKS[k][0], TASKS[k][1], n); if (await run[k]() === 'stop') return title();
+    seedFor(k + 1); place(''); hud(TASKS[k][0], TASKS[k][1], n); if (await run[k]() === 'stop') return title();
   }
   S.task = run.length; save(); await realPage(); await finish();
 }
 async function title() {
+  place('');
   clear(); $('#hud').hidden = true; $('#radio').hidden = true; bg('polar'); setFx('snow'); spoken = '';
   const going = S.task > 0 && !S.done;
   cover.replaceChildren(); const t = el('div', 'title', `<h1>Mystery in the Ice</h1><p class="sub">Chapter 1: The Dig. Strange things are turning up in the frozen Arctic, and they should not be there.</p><div class="acts">${S.done ? '<button class="go" data-go="end">Back to my dig</button>' : going ? `<button class="go" data-go="on">Keep digging</button>` : '<button class="go" data-go="new">Start the dig</button>'}${going ? '<button class="quiet" data-go="new">Start over</button>' : ''}<button class="quiet" id="tVoice"></button></div>`);

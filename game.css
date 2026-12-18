@@ -24,7 +24,7 @@ p{margin:0}
 /* top bar */
 #hud{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:1em;padding:.55em .9em .9em;color:#fff;background:linear-gradient(#0e1820e0,#0e182000);z-index:5}
 .where{flex:1;min-width:0}
-.where b{font-family:Slab;font-weight:700;font-size:1.28em;display:block;line-height:1.1}
+.where>b{font-family:Slab;font-weight:700;font-size:1.28em;display:block;line-height:1.1}
 .where span{font-size:.86em;color:#e3ebec}
 #pips{display:flex;gap:.34em;list-style:none;margin:0;padding:0}
 #pips li{width:1.5em;height:.46em;border-radius:.2em;background:#ffffff52}
@@ -321,3 +321,12 @@ p{margin:0}
 .usa{background:#cfc7a4}.digcard{position:absolute;transform:translate(-50%,-50%);width:11.5em;background:var(--ink);color:#fff;border:.18em solid #fff;border-radius:.5em;padding:0 0 .45em;overflow:hidden;line-height:1.15;box-shadow:0 .3em .8em #0007}.digcard img{width:100%;height:4.4em;object-fit:cover;display:block;margin-bottom:.35em}.digcard b{display:block;font-family:Slab;font-size:1.25em}.digcard span{font-size:.88em}.digcard:not(:disabled):hover{border-color:var(--sun)}.digcard.shut img,.digcard.done img{filter:grayscale(1) brightness(.75)}.digcard.done{background:var(--moss)}.stopbtn{position:absolute;right:1em;top:13%}
 .wide .two{grid-template-columns:1.45fr 1fr}
 .sheet>div.wide{padding:.8em 1.6em}.wide .two{font-size:.86em}.wide .two li{margin-bottom:.08em}
+
+/* the button waits while Base Camp is talking */
+.go.wait{position:relative;overflow:hidden;background:#cfc7b4;color:#3d4650;cursor:default}
+.go.wait::after{content:"";position:absolute;left:0;bottom:0;height:.28em;width:100%;background:var(--sun);transform-origin:left;animation:talkbar var(--talk,3s) linear forwards}
+@keyframes talkbar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.go.wait::after{animation:none;transform:scaleX(.5)}}
+
+#hudSub.here{display:flex;align-items:center;gap:.35em;margin-top:.25em;background:#14202ae6;border-radius:2em;padding:.18em .8em .18em .45em;width:max-content;max-width:100%;font-size:.95em;white-space:nowrap;overflow:hidden}
+#hudSub.here svg{width:1.1em;height:1.1em;color:var(--sun);flex:none}#hudSub.here b{color:#fff;font-weight:700;overflow:hidden;text-overflow:ellipsis}#hudSub.here small{opacity:.7;margin-left:.4em;font-size:.85em}

@@ -106,22 +106,22 @@ window.kansasExpedition = G => {
   /* ---------- digging one layer ---------- */
   const DIG = {
     async top() {
-      const L = LAYERS.top, spots = spotsFor(L.ids); say('This layer is sandy. Chisel first, then brush when you get close.'); await dig(L.bg, spots); clear(); bg(L.bg); await mapLayer(spots);
+      const L = LAYERS.top, spots = spotsFor(L.ids); say('Still in Kansas, at the top of the wall. This layer is sandy. Chisel first, then brush when you get close.'); await dig(L.bg, spots); clear(); bg(L.bg); await mapLayer(spots);
       await jacket('mammoth', `Kansas, top layer, square ${K().map.mammoth}`, 'Big cool tooth! Wow!', L.bg); note('mammoth', 'hoof');
     },
     async mid() {
-      const L = LAYERS.mid, spots = spotsFor(L.ids); say('This layer is chalk. It is soft, so it breaks easily. Chisel first, then brush.'); await dig(L.bg, spots); clear(); bg(L.bg); await mapLayer(spots); await bagPieces(); note('shark', 'clam');
+      const L = LAYERS.mid, spots = spotsFor(L.ids); say('Same spot in Kansas, in the middle of the wall. This layer is chalk. It is soft, so it breaks easily. Chisel first, then brush.'); await dig(L.bg, spots); clear(); bg(L.bg); await mapLayer(spots); await bagPieces(); note('shark', 'clam');
     },
     async low() {
-      const L = LAYERS.low, spots = spotsFor(L.ids); say('Shale is made of thin sheets, so it opens like a book. Tap along each crack.'); await splitSlabs(spots.slice(0, 2));
+      const L = LAYERS.low, spots = spotsFor(L.ids); say('Same spot in Kansas, at the bottom of the wall. This rock is shale, made of thin sheets, so it opens like a book. Tap along each crack.'); await splitSlabs(spots.slice(0, 2));
       clear(); bg(L.bg); say('There is one more lump in this layer. Use your tools on it.'); await dig(L.bg, spots.slice(2)); clear(); bg(L.bg); await mapLayer(spots); note('bark', 'kstump');
     }
   };
 
   /* ---------- the lab ---------- */
-  function bench() { clear(); bg('lab'); setFx(''); }
+  function bench() { clear(); bg('lab'); setFx(''); G.place('The lab · fossils from Kansas'); }
   async function openJacket() {
-    bench(); await say('Welcome to the lab. This is where fossils get cleaned and studied. First, let’s open the plaster jacket.', 'Open it');
+    bench(); await say('Welcome to the lab. All nine of your Kansas fossils are here. First, let’s open the plaster jacket.', 'Open it');
     bench(); const box = el('div', 'jk'); box.innerHTML = `<img class="in" src="${fossilSrc('mammoth')}" alt="Huge flat tooth"><img class="pl a" src="art/jacket.webp" alt="Plaster jacket"><img class="pl b" src="art/jacket.webp" alt=""><div class="jtag">Kansas, top layer, ${K().map.mammoth || 'C2'}</div>`; work.append(box);
     say('Cut only the plaster, not the fossil. Drag the saw slowly along the dotted line, from left to right.');
     const N = 11, dots = Array.from({ length: N }, (_, i) => { const d = el('button', 'dot'); d.style.left = 9 + i * 8.2 + '%'; d.style.top = 52 + Math.sin(i * .62) * 5 + '%'; d.setAttribute('aria-label', `Cut point ${i + 1}`); box.append(d); return d; }); let next = 0;
@@ -136,7 +136,7 @@ window.kansasExpedition = G => {
   }
   async function cleanFossil(id) {
     bench(); const f = new Image(); f.src = fossilSrc(id); const rock = new Image(); rock.src = 'art/k_top.webp'; try { await f.decode(); await rock.decode(); } catch (e) {}
-    const W = 900, H = Math.round(900 * f.naturalHeight / f.naturalWidth), box = el('div', 'clean'); box.style.aspectRatio = `${W}/${H}`; box.style.width = `min(52%, ${58 * 9 / 16 * W / H}%)`; const c = el('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; box.append(Object.assign(new Image(), { src: fossilSrc(id), alt: G.FOSSILS[id].name }), c); work.append(box);
+    const W = 1800, H = Math.round(1800 * f.naturalHeight / f.naturalWidth), box = el('div', 'clean'); box.style.aspectRatio = `${W}/${H}`; box.style.width = `min(52%, ${58 * 9 / 16 * W / H}%)`; const c = el('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; box.append(Object.assign(new Image(), { src: fossilSrc(id), alt: G.FOSSILS[id].name }), c); work.append(box);
     g.drawImage(f, 0, 0, W, H); g.globalCompositeOperation = 'source-in'; g.drawImage(rock, 0, 0, rock.naturalWidth * .5, rock.naturalWidth * .5 * H / W, 0, 0, W, H); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#c9ad7c66'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out';
     const px = el('canvas'); px.width = 60; px.height = 40; const pg = px.getContext('2d'); pg.drawImage(f, 0, 0, 60, 40); let A; try { A = pg.getImageData(0, 0, 60, 40).data; } catch (e) { A = null; } const solid = (u, v) => !A || A[(Math.min(39, Math.floor(v * 40)) * 60 + Math.min(59, Math.floor(u * 60))) * 4 + 3] > 120;
     const at = []; for (let t = 0; t < 900 && at.length < 9; t++) { const u = .08 + Math.random() * .84, v = .1 + Math.random() * .8; if (solid(u, v) && at.every(q => Math.hypot(q[0] - u, (q[1] - v) * H / W) > .13)) at.push([u, v]); }
@@ -147,7 +147,7 @@ window.kansasExpedition = G => {
     btn.brush.classList.add('nudge'); say('All the bits are off. Now sweep away the last dust.');
     await new Promise(r => {
       const hits = new Set(), need = new Set(); for (let i = 0; i < 12; i++) for (let j = 0; j < 8; j++) if (solid((i + .5) / 12, (j + .5) / 8)) need.add(i * 8 + j); let down = false;
-      const go = e => { if (!down) return; if (tool !== 'brush') return warn('brushLab', 'brush'); btn.brush.classList.remove('nudge'); const q = c.getBoundingClientRect(), x = (e.clientX - q.x) / q.width, y = (e.clientY - q.y) / q.height, R = 78, gr = g.createRadialGradient(x * W, y * H, R * .3, x * W, y * H, R); gr.addColorStop(0, '#000'); gr.addColorStop(1, '#0000'); g.fillStyle = gr; g.beginPath(); g.arc(x * W, y * H, R, 0, 7); g.fill(); if (Math.random() < .3) scrape(.05, .16, 3200); need.forEach(k => { const u = (Math.floor(k / 8) + .5) / 12, v = (k % 8 + .5) / 8; if (Math.hypot((u - x) * W, (v - y) * H) < R * .95) hits.add(k); }); if (hits.size > need.size * .88) { box.onpointermove = null; box.onpointerdown = null; r(); } };
+      const go = e => { if (!down) return; if (tool !== 'brush') return warn('brushLab', 'brush'); btn.brush.classList.remove('nudge'); const q = c.getBoundingClientRect(), x = (e.clientX - q.x) / q.width, y = (e.clientY - q.y) / q.height, R = 156, gr = g.createRadialGradient(x * W, y * H, R * .3, x * W, y * H, R); gr.addColorStop(0, '#000'); gr.addColorStop(1, '#0000'); g.fillStyle = gr; g.beginPath(); g.arc(x * W, y * H, R, 0, 7); g.fill(); if (Math.random() < .3) scrape(.05, .16, 3200); need.forEach(k => { const u = (Math.floor(k / 8) + .5) / 12, v = (k % 8 + .5) / 8; if (Math.hypot((u - x) * W, (v - y) * H) < R * .95) hits.add(k); }); if (hits.size > need.size * .88) { box.onpointermove = null; box.onpointerdown = null; r(); } };
       box.onpointerdown = e => { down = true; box.setPointerCapture(e.pointerId); go(e); }; box.onpointermove = go; box.onpointerup = box.onpointercancel = () => { down = false; }; box.tabIndex = 0; box.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && tool === 'brush' && e.target === box) { e.preventDefault(); box.onpointerdown = box.onpointermove = null; r(); } };
     });
     c.style.opacity = 0; sfx.find(); await say('Look how clean it is! Now we can see every detail.', 'Next');
@@ -172,7 +172,7 @@ window.kansasExpedition = G => {
   // Spots to find under the magnifier, as fractions of the picture.
   const LENS = {
     fish: [['fish_fins', .47, .27], ['fish_tail', .86, .42], ['fish_tan', .16, .86]],
-    horsejaw: [['jaw_flat', .77, .38], ['jaw_tall', .55, .5], ['jaw_brown', .18, .74]],
+    horsejaw: [['jaw_flat', .44, .55], ['jaw_tall', .62, .62], ['jaw_brown', .84, .62]],
     fern: [['fern_leaf', .3, .48], ['fern_stem', .5, .66], ['fern_chip', .9, .9]]
   };
   async function magnify(id, first) {
@@ -194,7 +194,7 @@ window.kansasExpedition = G => {
   };
   async function buildCase(l, D = { LAYERS, NOTES, WHY, layerOf, thing: 'layer', start: 'Build your report from your own notes. Choose <b>two</b> notes that help prove your claim.' }) {
     const { LAYERS, NOTES, WHY, layerOf } = D, L = LAYERS[l]; let slips = 0; clear(); bg(L.scene || L.truth); setFx(''); const pool = Object.keys(NOTES).every(n => K().notes.includes(n)) ? K().notes : Object.keys(NOTES), mine = pool.filter(n => layerOf(NOTES[n][0]) === l), others = shuffle(pool.filter(n => layerOf(NOTES[n][0]) !== l && NOTES[n][2])).slice(0, 2), good = shuffle(mine.filter(n => NOTES[n][2])).slice(0, 3), weak = mine.filter(n => !NOTES[n][2]);
-    document.querySelector('#toast').classList.remove('on'); const page = el('div', 'case paper', `<h2>My report: ${low(L.name)}</h2><p>I <b>claim</b> this ${D.thing} was once <b>${L.phrase}</b>.</p><p>My <b>evidence</b> is:</p><div class="slot"></div><div class="slot"></div><p class="because">This fits because:</p><div class="slot why"></div>`), tray = el('div', 'cards'); work.append(page, tray);
+    document.querySelector('#toast').classList.remove('on'); const page = el('div', 'case paper', `<h2>My report: Kansas, ${low(L.name)}</h2><p>I <b>claim</b> this ${D.thing} was once <b>${L.phrase}</b>.</p><p>My <b>evidence</b> is:</p><div class="slot"></div><div class="slot"></div><p class="because">This fits because:</p><div class="slot why"></div>`), tray = el('div', 'cards'); work.append(page, tray);
     say(D.start); const slots = page.querySelectorAll('.slot'), ev = [];
     await new Promise(r => shuffle([...good, ...weak, ...others]).forEach(n => { const [id, text, ok, why] = NOTES[n], b = el('button', 'ncard', `<img src="${fossilSrc(id)}" alt=""><span>${text}</span>`); b.onclick = () => {
       if (D.light && !slips && (layerOf(id) !== l || !ok)) { slips++; sfx.hmm(); say('Hmm. Check that note. Is it from this place, and does it tell you about the habitat?'); return; }
@@ -208,6 +208,7 @@ window.kansasExpedition = G => {
 
   /* ---------- a teammate disagrees ---------- */
   async function disagree() {
+    G.place('Kansas · team talk');
     clear(); bg('grassland'); setFx('seeds'); await say('I read your reports, but I do not agree yet. Scientists ask each other hard questions. Can you change my mind?', 'Let’s hear it', 'Sam');
     clear(); say('Kansas is grassland now. I think it was always grassland. Which fossil would prove me wrong?', null, 'Sam');
     const shelf = el('div', 'shelf'); shelf.style.top = '24%'; work.append(shelf);
@@ -223,12 +224,13 @@ window.kansasExpedition = G => {
 
   /* ---------- timeline ---------- */
   async function timeline() {
+    G.place('Kansas · then and now');
     clear(); bg('kwallwide'); setFx('dust'); const box = el('div', 'tl paper', '<h2>Put Kansas in order, from oldest to newest</h2><div class="line"></div><div class="pool"></div>'), line = box.querySelector('.line'), pool = box.querySelector('.pool'); work.append(box);
     for (let i = 0; i < 3; i++) line.append(el('div', 'ts', `<small>${['Oldest', 'Next', 'Newest fossils'][i]}</small>`)); line.append(el('div', 'ts full', '<small>Today</small><img src="art/grassland.webp" alt=""><b>Grass and farms</b>')); let n = 0;
     say('New layers pile up on top of old ones, like dirty clothes in a basket. Tap the cards in order, oldest first.');
     await new Promise(r => shuffle(ORDER).forEach(l => { const L = LAYERS[l], b = el('button', 'tc', `<img src="art/${L.truth}.webp" alt=""><b>${G.HABITATS[L.truth].name}</b><span>${L.name}</span>`); b.onclick = () => { if (ORDER[n] === l) { sfx.find(); const s = line.children[n]; s.classList.add('full'); s.append(Object.assign(new Image(), { src: `art/${L.truth}.webp`, alt: '' }), el('b', '', G.HABITATS[L.truth].name), el('span', '', L.age)); b.remove(); if (++n === 3) r(); } else { sfx.hmm(); say(n ? 'Think about the basket. Of the layers that are left, which one is deeper?' : 'Think about the basket. Which clothes went in first: the ones on top, or the ones at the bottom?'); } }; pool.append(b); }));
     const g = K().guess; await say(g === 'low' ? 'At the start, you predicted that the bottom layer was the oldest. You were right!' : `At the start, you predicted the ${low(LAYERS[g || 'top'].name)} was the oldest. Now the evidence shows it was the bottom one. Scientists change their minds too.`, 'Watch it happen');
-    clear(); $hide(); const caps = [['low', 'About 300 million years ago, this was a wet forest of ferns and giant trees.'], ['mid', 'About 80 million years ago, an ocean covered it. Sharks swam here.'], ['top', 'Thousands of years ago, mammoths and horses walked through the grass.']];
+    clear(); $hide(); const caps = [['low', 'About 300 million years ago, this same spot in Kansas was a wet forest of ferns and giant trees.'], ['mid', 'About 80 million years ago, an ocean covered this same spot in Kansas. Sharks swam here.'], ['top', 'Thousands of years ago, mammoths and horses walked through the grass, right here in Kansas.']];
     for (const [l, t] of caps) { const L = LAYERS[l]; clear(); bg(l === 'low' ? 'swamp' : L.truth); setFx(G.HABITATS[L.truth].fx); if (l !== 'low') livingScene(L.ids, L.truth, true); work.append(el('div', 'banner', L.age)); sfx.find(); await say(t, 'Next'); }
     clear(); bg('grassland'); setFx('seeds'); work.append(el('div', 'banner', 'Today')); await say('One place, three lost worlds, and you found them all with evidence. Great work in Kansas.', 'Finish Kansas');
   }
@@ -241,19 +243,19 @@ window.kansasExpedition = G => {
   /* ---------- the expedition, one saved step at a time ---------- */
   const steps = [
     ['Arriving', async () => {
-      bg('grassland'); setFx('seeds'); await say('This is Kansas today. It is mostly grass and farms, and the nearest ocean is very far away. But what was here before?', 'Let’s find out');
+      G.place('Kansas · today'); bg('grassland'); setFx('seeds'); await say('This is Kansas today. It is mostly grass and farms, and the nearest ocean is very far away. But what was here before?', 'Let’s find out');
       $hide(); const ride = el('div', 'ride', '<img src="art/kwall.webp" alt="A tall rock wall with three layers">'); work.append(ride); if (!REDUCED) await ride.firstChild.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(0)', offset: .1 }, { transform: `translateY(calc(-100% + ${work.clientHeight}px))`, offset: .92 }, { transform: `translateY(calc(-100% + ${work.clientHeight}px))` }], { duration: 8000, easing: 'ease-in-out' }).finished; ride.remove();
-      bg('kwallwide'); say('This quarry wall has three layers of rock. Make a prediction: which layer do you think is the <b>oldest</b>?'); K().guess = await wallPicker('Which layer is the oldest?'); save(); await say('Good prediction. Let’s dig and see if the evidence agrees.', 'Get my tools');
+      bg('kwallwide'); G.place('Kansas · the quarry wall'); await say('This quarry wall is in Kansas, and so is every layer in it. Each layer formed at a different time, so each one shows what this <b>same spot</b> was like long ago.', 'Got it'); bg('kwallwide'); say('Make a prediction: which layer do you think is the <b>oldest</b>?'); K().guess = await wallPicker('Which layer is the oldest?'); save(); await say('Good prediction. Let’s dig and see if the evidence agrees.', 'Get my tools');
     }],
     ...[0, 1, 2].map(i => ['Dig site', async () => {
-      clear(); bg('kwallwide'); setFx('dust'); say(i ? 'Which layer do you want to dig next?' : 'You are the dig leader. Which layer do you want to start with?'); const l = i === 2 ? ORDER.find(q => !K().dug.includes(q)) : await wallPicker('Choose a layer to dig', null, K().dug);
-      if (i === 2) await say(`One layer left: the ${low(LAYERS[l].name)}. Let’s finish the dig.`, 'Dig'); clear(); bg(LAYERS[l].bg); setFx('dust'); await DIG[l](); K().dug.push(l); save(); clear(); await say(i === 2 ? 'That is the last one. Nine fossils, all mapped and packed!' : 'Great work in this layer.', 'Next');
+      clear(); G.place('Kansas · the quarry wall'); bg('kwallwide'); setFx('dust'); say(i ? 'Which layer do you want to dig next?' : 'You are the dig leader. Which layer do you want to start with?'); const l = i === 2 ? ORDER.find(q => !K().dug.includes(q)) : await wallPicker('Choose a layer to dig', null, K().dug);
+      if (i === 2) await say(`One layer left: the ${low(LAYERS[l].name)}. Let’s finish the dig.`, 'Dig'); clear(); G.place(`Kansas · ${low(LAYERS[l].name)} of the wall`); bg(LAYERS[l].bg); setFx('dust'); await DIG[l](); K().dug.push(l); save(); clear(); await say(i === 2 ? 'That is the last one. Nine fossils, all mapped and packed!' : 'Great work in this layer.', 'Next');
     }]),
     ['Dig site', () => pause('The dig is done!', 'You dug three layers and packed nine fossils. Next stop: the fossil lab.', 'Go to the lab')],
     ['Fossil lab', openJacket], ['Fossil lab', () => cleanFossil('horsejaw')], ['Fossil lab', () => puzzle()],
     ['Fossil lab', async () => { await magnify('fish', true); await magnify('horsejaw'); await magnify('fern'); }],
     ['Fossil lab', () => pause('Lab work done!', 'Your journal is full of notes. Next, use them to prove what Kansas was like.', 'Write my reports')],
-    ...ORDER.map(l => ['Reports', async () => { const L = LAYERS[l]; await claimScene({ ids: L.ids, truth: L.truth, home: L.bg, scene: l === 'low' ? 'swamp' : null, ask: `These three fossils came from the ${low(L.name)}. What habitat was this?` }); await buildCase(l); }]),
+    ...ORDER.map(l => ['Reports', async () => { const L = LAYERS[l]; G.place(`Kansas · ${low(L.name)} of the wall`); await claimScene({ ids: L.ids, truth: L.truth, home: L.bg, scene: l === 'low' ? 'swamp' : null, ask: `These fossils came from the ${low(L.name)} of the Kansas wall. What was Kansas like when they were alive?` }); await buildCase(l); }]),
     ['Team talk', disagree], ['Timeline', timeline]
   ];
   async function run(from) {

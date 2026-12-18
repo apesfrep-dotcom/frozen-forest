@@ -37,7 +37,7 @@ window.coloradoExpedition = G => {
     return `<svg viewBox="0 0 1600 900" aria-hidden="true"><defs><linearGradient id="cg"><stop offset="0" stop-color="#a99a7c"/><stop offset=".3" stop-color="#bcb68a"/><stop offset=".42" stop-color="#d3cd98"/><stop offset="1" stop-color="#e3d9a6"/></linearGradient></defs><rect width="1600" height="900" fill="url(#cg)"/>${hills}${[POUDRE, THOMPSON].map(r => `<path d="${path(r)}" fill="none" stroke="#4d8fb5" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}<path d="${path(PLATTE)}" fill="none" stroke="#3a7ea6" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/><text x="${px(-104.2)}" y="${py(40.4)}" font-size="30" fill="#1f5878" font-style="italic">South Platte River</text><text x="60" y="${py(40.12)}" font-size="34" fill="#fff" stroke="#4b3f30" stroke-width="7" paint-order="stroke">Rocky Mountains</text>${route.length > 1 ? `<path d="${path(route)}" fill="none" stroke="#b3261e" stroke-width="8" stroke-dasharray="4 18" stroke-linecap="round"/>` : ''}${TOWNS.map(([n, la, lo, d]) => `<circle cx="${px(lo)}" cy="${py(la)}" r="10" fill="#1d2a33" stroke="#fff" stroke-width="4"/><text x="${px(lo) + (d ? 20 : 0)}" y="${py(la) + [46, 11, -14][d]}" text-anchor="${d ? 'start' : 'middle'}" font-size="36" font-weight="700" fill="#1d2a33" stroke="#f3edc9" stroke-width="7" paint-order="stroke">${n}</text>`).join('')}</svg>`;
   }
   function travel(text) {
-    clear(); setFx(''); if (!K().dug.includes('river')) K().dug.push('river'); const done = K().dug, box = el('div', 'cmap', mapPic(done)); work.append(box); say(text);
+    clear(); setFx(''); G.place('Northern Colorado · map'); if (!K().dug.includes('river')) K().dug.push('river'); const done = K().dug, box = el('div', 'cmap', mapPic(done)); work.append(box); say(text);
     return new Promise(r => Object.keys(SITES).forEach(s => { const was = done.includes(s), b = el('button', 'pin' + (was ? ' done' : ''), `<i></i><span>${was ? 'Done' : SITES[s].short}</span>`); b.style.left = px(PIN[s][1]) / 16 + '%'; b.style.top = py(PIN[s][0]) / 9 + '%'; b.setAttribute('aria-label', SITES[s].name); b.disabled = was; b.onclick = async () => { sfx.find(); box.querySelectorAll('.pin').forEach(x => { x.disabled = true; }); box.querySelector('svg').outerHTML = mapPic(done, s); b.classList.add('go2'); await wait(REDUCED ? 200 : 1300); r(s); }; box.append(b); }));
   }
 
@@ -82,11 +82,12 @@ window.coloradoExpedition = G => {
     await T.puzzle({ id: 'palm', seed: 11, nx: 3, ny: 2, start: 'The palm leaf was too big to lift in one piece. Fit it back together.', miss: 'Not there. Follow the lines in the leaf.', end: 'What a huge leaf! Real palm leaves like this have been found in Colorado rock.' });
     K().notes.push('fan', 'wide', 'rings', 'brk'); save();
   }
-  async function site(s) { if (s === 'sea') await crackRocks(); else await roadCut(); K().dug.push(s); save(); }
+  async function site(s) { G.place(`Northern Colorado · ${SITES[s].name.toLowerCase()}`); if (s === 'sea') await crackRocks(); else await roadCut(); K().dug.push(s); save(); }
 
   /* ---------- a drill core shows which rock is deeper ---------- */
   const CORE = [['river', 'Sand and gravel'], ['road', 'Brown rock with bits of leaves'], ['sea', 'Dark shale with bits of shell']];
   async function core() {
+    G.place('The lab · rock core from near Greeley');
     clear(); bg('lab'); await say('We dug in three different places, so there was no wall to compare them. But a well driller near Greeley sent us this.', 'What is it?');
     const box = el('div', 'core'); CORE.forEach(([s, t], i) => { const d = el('div', 'cb', `<span>${t}</span>`); d.style.backgroundImage = `url(art/${SITES[s].bg}.webp)`; box.append(d); }); const side = el('div', 'cside'); work.append(box, side); box.append(el('small', 'ctop', 'Top of the ground'), el('small', 'cbot', 'Deep down'));
     await say('It is a <b>core</b>, a long tube of rock pulled up from deep underground. It shows every layer in order. Match each part to one of our digs.', 'Match them');
@@ -101,6 +102,7 @@ window.coloradoExpedition = G => {
   }
 
   async function debate() {
+    G.place('Northern Colorado · team talk');
     clear(); bg('river'); setFx('seeds'); await say('Wait a minute. Kansas went from forest, to ocean, to grassland. Colorado is right next door, so it must have changed in the same order!', 'Answer Sam', 'Sam');
     say('Is Sam right? Use your evidence.');
     await ask('What will you tell Sam?', shuffle([['No. In the core, the sea shells are deeper than the leaves, so the ocean came first', 1], ['Yes. Places that are close together always change in the same order', 0, 'Check the core. Which fossils were at the very bottom?'], ['No. Colorado never had an ocean at all', 0, 'Then where did the coiled shells come from?']]));
@@ -125,16 +127,16 @@ window.coloradoExpedition = G => {
 
   const steps = [
     ['The river', async () => {
-      bg('river'); setFx('seeds'); await say('This is northern Colorado. A flood just came down the South Platte River, and it cut deep into the bank.', 'Did it uncover anything?');
+      G.place('Northern Colorado · South Platte River'); bg('river'); setFx('seeds'); await say('This is northern Colorado. A flood just came down the South Platte River, and it cut deep into the bank.', 'Did it uncover anything?');
       await say('Maybe! Someone found a piece of old bone in the sand. Water carries pieces <b>down</b> the river. Find where they came from.', 'Start looking');
       say('You know what to do. Search the ground and follow the pieces.');
       await G.followTrail({ src: 'river', bit: 'legbone', lump: 'tusk', size: .72, trail: RIVER.trail, source: RIVER.source, start: RIVER.start, lost: ['Look on the sand for a small brown piece of bone.', 'The river carried the pieces down to here. Look farther up the river for the next one.', 'The pieces stop near the cut bank. Look for something that sparkles.'], first: 'A piece of bone! The water carried it down the river. So which way should you go?', more: 'Another one. You are getting closer.', all: 'No more pieces past this spot. Tap the place in the bank where they came from.', wait: 'Good eye! First mark all the loose pieces, so none of them get lost.', end: 'Something big is sticking out of that bank. Let’s find out what it is.' });
     }],
-    ['Riverbank dig', async () => { clear(); bg('k_top'); setFx('dust'); await planDig(); clear(); const L = SITES.river, s = T.spotsFor(L.ids); say('Use the right tool at the right time. You have got this.'); await dig('k_top', s); clear(); bg('k_top'); await T.mapLayer(s, true); await label(); K().notes.push('tooth', 'leg', 'tusk'); K().dug.push('river'); save(); }],
+    ['Riverbank dig', async () => { G.place('Northern Colorado · riverbank near Milliken'); clear(); bg('k_top'); setFx('dust'); await planDig(); clear(); const L = SITES.river, s = T.spotsFor(L.ids); say('Use the right tool at the right time. You have got this.'); await dig('k_top', s); clear(); bg('k_top'); await T.mapLayer(s, true); await label(); K().notes.push('tooth', 'leg', 'tusk'); K().dug.push('river'); save(); }],
     ['Second dig', async () => { await site(await travel('One dig done! Two more places have old rock to study. Where should we go next?')); }],
     ['Third dig', async () => { await site(await travel('One more stop on the map. Tap it to go there.')); }],
     ['Camp', () => T.pause('All three digs are done!', 'You found nine fossils in three places. Next, figure out what they tell us.', 'Write my reports', 'river')],
-    ...ORDER.map(s => ['Reports', async () => { const L = SITES[s]; await claimScene({ ids: L.ids, truth: L.truth, home: L.bg, scene: L.scene, right: L.right, ask: `${L.name}. What habitat was here when these were alive?` }); await T.buildCase(s, CASE); }]),
+    ...ORDER.map(s => ['Reports', async () => { const L = SITES[s]; G.place(`Northern Colorado · ${L.name.toLowerCase()}`); await claimScene({ ids: L.ids, truth: L.truth, home: L.bg, scene: L.scene, right: L.right, ask: `${L.name}. What habitat was here when these were alive?` }); await T.buildCase(s, CASE); }]),
     ['The core', core], ['Team talk', debate], ['Long ago', goBack], ['My report', ownWords]
   ];
   // Where the bone pieces lie in the river picture (2560 x 1440 map).
