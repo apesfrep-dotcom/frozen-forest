@@ -171,9 +171,9 @@ window.kansasExpedition = G => {
   }
   // Spots to find under the magnifier, as fractions of the picture.
   const LENS = {
-    fish: [['fish_fins', .47, .27], ['fish_tail', .86, .42], ['fish_tan', .16, .86]],
+    fish: [['fish_fins', .45, .3], ['fish_tail', .89, .5], ['fish_tan', .12, .85]],
     horsejaw: [['jaw_flat', .44, .55], ['jaw_tall', .62, .62], ['jaw_brown', .84, .62]],
-    fern: [['fern_leaf', .3, .48], ['fern_stem', .5, .66], ['fern_chip', .9, .9]]
+    fern: [['fern_leaf', .36, .52], ['fern_stem', .49, .9], ['fern_chip', .93, .86]]
   };
   async function magnify(id, first) {
     bench(); const box = el('div', 'lensbox'), img = new Image(); img.src = fossilSrc(id); try { await img.decode(); } catch (e) {} const R = img.naturalWidth / img.naturalHeight; box.style.aspectRatio = R; box.style.width = `min(52%, ${62 * 9 / 16 * R}%)`; box.append(img); img.alt = G.FOSSILS[id].name;
