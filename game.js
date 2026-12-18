@@ -183,7 +183,7 @@ function dig(bgFile, spots, tags = []) {
     const pick = t => { tool = t; Object.keys(btn).forEach(k => btn[k].setAttribute('aria-pressed', k === t)); work.dataset.tool = t; };
     Object.keys(TOOL).forEach(k => { const b = btn[k] = el('button', 'toolb', TOOL[k][1] + `<span>${TOOL[k][0]}</span>`); b.onclick = () => { sfx.tap(); pick(k); }; tray.append(b); });
     work.append(tray); pick('chisel');
-    const warn = text => { if (performance.now() - told < 2600) return; told = performance.now(); sfx.hmm(); say(text); };
+    const warn = (key, right) => { if (performance.now() - told < 2600) return; told = performance.now(); coach(key, btn[right]); };
     spots.forEach((s, n) => {
       const h = s.w * 16 / 9, b = el('button', 'spot rock'); b.style.cssText = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${h}%`; b.setAttribute('aria-label', `Dig spot ${n + 1}, hard rock`);
       const pic = new Image(); pic.src = fossilSrc(s.id); pic.alt = ''; pic.style.visibility = 'hidden';
@@ -203,7 +203,7 @@ function dig(bgFile, spots, tags = []) {
         stage = 'dust'; down = false; sfx.tap(); b.classList.remove('rock'); b.classList.add('dust'); b.setAttribute('aria-label', `Dig spot ${n + 1}, dust`);
         if (!REDUCED) for (let k = 0; k < 7; k++) { const p = el('canvas', 'chunk'); p.width = p.height = N; const pc = p.getContext('2d'), a0 = k / 7 * 6.283, a1 = (k + 1) / 7 * 6.283; pc.beginPath(); pc.moveTo(N / 2, N / 2); pc.lineTo(N / 2 + Math.cos(a0) * N, N / 2 + Math.sin(a0) * N); pc.lineTo(N / 2 + Math.cos(a1) * N, N / 2 + Math.sin(a1) * N); pc.closePath(); pc.clip(); pc.drawImage(c, 0, 0); b.append(p); const m = (a0 + a1) / 2; p.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(m) * 34}%,${Math.sin(m) * 20 - 14}%) rotate(${(Math.random() - .5) * 50}deg)`, opacity: 1, offset: .4 }, { transform: `translate(${Math.cos(m) * 52}%,${90 + Math.random() * 40}%) rotate(${(Math.random() - .5) * 150}deg)`, opacity: 0 }], { duration: 720, easing: 'ease-in' }).onfinish = () => p.remove(); }
         g.clearRect(0, 0, N, N); g.drawImage(patch, 0, 0); g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#cdb489b8'; g.fillRect(0, 0, N, N); for (let k = 0; k < 900; k++) { g.fillStyle = Math.random() < .5 ? '#6b553355' : '#f3e2bd66'; g.fillRect(Math.random() * N, Math.random() * N, 2 + Math.random() * 3, 2 + Math.random() * 3); } g.restore(); pic.style.visibility = ''; g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#00000022'; g.fillRect(0, 0, N, N);
-        if (tool !== 'brush') { btn.brush.classList.add('nudge'); if (!cued) { cued = true; say('The hard rock is off! You are close to the fossil now, so be gentle.'); } }
+        if (tool !== 'brush') { btn.brush.classList.add('nudge'); if (!cued) { cued = true; coach('rockOff'); } }
       };
       const sweep = (x, y, r = 42) => {
         const q = g.createRadialGradient(x, y, r * .35, x, y, r); q.addColorStop(0, '#000'); q.addColorStop(1, '#0000'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
@@ -212,8 +212,8 @@ function dig(bgFile, spots, tags = []) {
         if (hits.size > 36) { stage = 'open'; down = false; b.classList.remove('dust'); b.classList.add('open'); b.setAttribute('aria-label', FOSSILS[s.id].name); setTimeout(found, 450); }
       };
       const use = (x, y, first) => {
-        if (stage === 'rock') { if (!first) return; if (tool === 'chisel') strike(x, y); else warn('A brush cannot move hard rock. Which tool can?'); }
-        else if (stage === 'dust') { if (tool === 'brush') { btn.brush.classList.remove('nudge'); sweep(x, y, first ? 50 : 42); } else if (first) warn('Careful! You are close to the fossil now, and a chisel could crack it. Pick a gentler tool.'); }
+        if (stage === 'rock') { if (!first) return; if (tool === 'chisel') strike(x, y); else warn('brushRock', 'chisel'); }
+        else if (stage === 'dust') { if (tool === 'brush') { btn.brush.classList.remove('nudge'); sweep(x, y, first ? 50 : 42); } else if (first) warn('chiselDust', 'brush'); }
       };
       b.onpointerdown = e => { if (stage === 'open') return; down = true; b.setPointerCapture(e.pointerId); [lx, ly] = at(e); use(lx, ly, true); };
       b.onpointermove = e => { if (!down || stage !== 'dust' || tool !== 'brush') return; const [x, y] = at(e), k = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / 16)); for (let i = 1; i <= k && stage === 'dust'; i++) sweep(lx + (x - lx) * i / k, ly + (y - ly) * i / k); lx = x; ly = y; };
@@ -223,6 +223,24 @@ function dig(bgFile, spots, tags = []) {
       b.onclick = () => { if (logged && !work.querySelector('.find')) peek(s.id); };
     });
   });
+}
+
+/* ---------- tool coaching: new words each time, then just a nudge ---------- */
+// The first slip gets the full reason. Later slips get shorter, different lines.
+// After the lines run out, the right tool button just wiggles, with no talking.
+const COACH = {
+  brushRock: ['A brush cannot move hard rock. Which tool can?', 'That rock is too hard to sweep. Try the chisel.', 'Hard rock first. Chisel!', 'Brushes are for dust, not rock.'],
+  chiselDust: ['Careful! You are close to the fossil now, and a chisel could crack it. Pick a gentler tool.', 'Whoa, easy! Only dust is left. Switch to the brush.', 'Brush time! The chisel is too strong now.', 'Gentle hands. Use the brush.'],
+  rockOff: ['The hard rock is off! You are close to the fossil now, so be gentle.', 'Rock is off. Now sweep gently.', 'Nice! Dust time.', 'You broke through. Brush it clean.'],
+  pickLab: ['The brush is too soft for that. Use the tiny pick on the bits of rock.', 'Those bits are stuck on tight. Grab the tiny pick.', 'Pick first, brush later.'],
+  brushLab: ['Put the pick down now. It could scratch the fossil. What tool is softer?', 'Only dust is left. Switch to the soft brush.', 'Brush now, so the fossil stays smooth.']
+};
+const coached = {};
+function coach(key, wiggle) {
+  const n = coached[key] = (coached[key] || 0) + 1, lines = COACH[key];
+  if (key === 'rockOff') { if (n <= lines.length) say(lines[n - 1]); return; }
+  sfx.hmm(); if (wiggle && !REDUCED) wiggle.animate([{ transform: 'none' }, { transform: 'translateY(-.35em) scale(1.08)' }, { transform: 'none' }, { transform: 'translateY(-.2em) scale(1.04)' }, { transform: 'none' }], 650);
+  if (n <= lines.length) say(lines[n - 1]);
 }
 
 /* ---------- plaster jacket: protect it for the trip ---------- */
@@ -423,7 +441,7 @@ function followTrail(o = ARIZONA) {
 let usedStep = false;
 function expedition(make, n) {
   const q = new URLSearchParams(location.search), from = !usedStep && +q.get('task') === n && +q.get('step'); usedStep = true;
-  return make({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, followTrail, fossilSrc, sheet, pressed, cover, learn, toast, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, speak, preload, reseed: seedFor, sub: t => { $('#hudSub').textContent = t; } })(from ? from - 1 : null);
+  return make({ el, say, clear, bg, setFx, work, shuffle, wait, sfx, scrape, save, state: () => S, dig, jacket, claimScene, livingScene, showFind, followTrail, fossilSrc, sheet, pressed, cover, learn, toast, REDUCED, FOSSILS, HABITATS, TOOL, DIGW, coach, speak, preload, reseed: seedFor, sub: t => { $('#hudSub').textContent = t; } })(from ? from - 1 : null);
 }
 
 /* ---------- the eight story tasks ---------- */
